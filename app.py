@@ -12,6 +12,17 @@ Run:
     python app.py                # serves on http://127.0.0.1:8000
     python app.py 9000           # serve on a different port
 
+To reach it from phones/laptops on the same network (Wi-Fi or Ethernet),
+bind every interface instead of loopback:
+
+    TICKET_HOST=0.0.0.0 python app.py       # macOS/Linux
+    set TICKET_HOST=0.0.0.0 && python app.py    # Windows cmd
+    $env:TICKET_HOST="0.0.0.0"; python app.py   # PowerShell
+
+The startup banner then prints the URLs other devices should open. Traffic is
+plain HTTP, so only do this on a network you trust. The default stays
+127.0.0.1 so a reverse-proxied deployment is never exposed directly.
+
 The SQLite database (tickets.db) is created automatically next to this file.
 """
 
@@ -20,6 +31,7 @@ import html
 import http.server
 import os
 import secrets
+import socket
 import socketserver
 import sqlite3
 import sys
@@ -780,12 +792,12 @@ class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
 
 
-def make_server(preferred_port: int):
+def make_server(host: str, preferred_port: int):
     """Bind to the preferred port, or the next free one if it's in use."""
     last_err = None
     for port in range(preferred_port, preferred_port + 20):
         try:
-            server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+            server = ThreadingHTTPServer((host, port), Handler)
             if port != preferred_port:
                 print(f"Port {preferred_port} was busy — using {port} instead.")
             return server, port
@@ -794,14 +806,58 @@ def make_server(preferred_port: int):
     raise SystemExit(f"Could not bind a port near {preferred_port}: {last_err}")
 
 
+def lan_addresses():
+    """Best-effort list of this machine's LAN IPv4 addresses (Wi-Fi, Ethernet).
+
+    Loopback and link-local (169.254.x, assigned when DHCP fails) are dropped —
+    neither is reachable from another device.
+    """
+    found = []
+    # The routable address: connecting a UDP socket sends no packets, it just
+    # asks the OS which interface it *would* use to reach the internet.
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        probe.connect(("8.8.8.8", 80))
+        found.append(probe.getsockname()[0])
+    except OSError:
+        pass
+    finally:
+        probe.close()
+    # Plus anything else the host is known by, so a machine on both Wi-Fi and
+    # Ethernet shows both.
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            found.append(info[4][0])
+    except OSError:
+        pass
+    return [
+        ip for i, ip in enumerate(found)
+        if ip not in found[:i]
+        and not ip.startswith(("127.", "169.254."))
+    ]
+
+
 def main():
     preferred = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
+    # Loopback by default: behind nginx the app must not be reachable directly.
+    # Set TICKET_HOST=0.0.0.0 to serve the whole local network.
+    host = os.environ.get("TICKET_HOST", "127.0.0.1")
     init_db()
-    httpd, port = make_server(preferred)
+    httpd, port = make_server(host, preferred)
     with httpd:
         url = f"http://127.0.0.1:{port}/"
         via_env = "TICKET_ADMIN_PASSWORD" in os.environ
         print(f"Repair Ticket Station running at {url}")
+        if host not in ("127.0.0.1", "localhost"):
+            addresses = lan_addresses()
+            if addresses:
+                print("On this network, other devices can open:")
+                for ip in addresses:
+                    print(f"  http://{ip}:{port}/")
+            else:
+                print(f"Listening on {host}:{port} "
+                      "(no LAN address detected — are you connected?)")
+            print("Traffic is unencrypted HTTP — trusted networks only.")
         print(f"Database: {DB_PATH}")
         print("Roles: viewers can browse (read-only); admins can create/edit/delete.")
         if via_env:
