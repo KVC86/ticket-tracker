@@ -65,12 +65,24 @@ _DEFAULT_MODELS = {
     "anthropic": {"assess": "claude-opus-4-8", "chat": "claude-opus-4-8"},
 }
 
+# Suggested models per OpenAI-compatible host, used when SIM_MODEL is unset.
+# Aliases are preferred over pinned versions: a pinned Gemini model was retired
+# out from under this deployment within days of being configured.
+_COMPATIBLE_DEFAULTS = {
+    "gemini": "gemini-flash-latest",
+    "groq": "llama-3.3-70b-versatile",
+    "cerebras": "llama-3.3-70b",
+    "openrouter": "google/gemini-flash-1.5",
+}
+
 
 def _default_model(kind: str) -> str:
     return _DEFAULT_MODELS.get(PROVIDER, _DEFAULT_MODELS["openai"])[kind]
 
 
-MODEL = os.environ.get("SIM_MODEL", "").strip() or _default_model("assess")
+MODEL = (os.environ.get("SIM_MODEL", "").strip()
+         or _COMPATIBLE_DEFAULTS.get(_shorthand, "")
+         or _default_model("assess"))
 
 # On a non-OpenAI host the two-tier default is meaningless — "gpt-5.6-terra"
 # does not exist on Gemini or a local Ollama — so fall back to one model for

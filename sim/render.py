@@ -14,7 +14,7 @@ import json
 import urllib.parse
 from datetime import datetime, timezone
 
-from . import grading, kb, scenarios, tenant
+from . import config, grading, kb, scenarios, tenant
 
 TABS = [
     ("ticket", "Ticket"),
@@ -109,6 +109,15 @@ def alert(kind: str, message: str) -> str:
 #  Start screen
 # --------------------------------------------------------------------------- #
 def render_start(ctx: dict, error: str = "") -> str:
+    # Only ask for a code when one is configured. Without this the server would
+    # reject every learner while giving them nowhere to type it.
+    code_field = ""
+    if config.ACCESS_CODE:
+        code_field = """
+    <label for="code">Access code</label>
+    <input id="code" name="code" required autocomplete="off"
+           placeholder="from your instructor" maxlength="40">"""
+
     body = f"""
 <section class="hero">
   <p class="eyebrow">Microsoft 365 service desk training</p>
@@ -124,6 +133,7 @@ def render_start(ctx: dict, error: str = "") -> str:
     <label for="learner">Your name</label>
     <input id="learner" name="learner" autocomplete="name" required autofocus
            placeholder="e.g. Kristhian C." maxlength="60">
+    {code_field}
     <button class="btn primary" type="submit">Enter the queue</button>
   </form>
 
@@ -261,7 +271,7 @@ def _tab_ticket(scenario: dict, attempt, minutes: float) -> str:
 </div>"""
 
 
-def _tab_chat(scenario: dict, attempt, messages, ai_ok: bool) -> str:
+def _tab_chat(scenario: dict, attempt, messages, ai: dict) -> str:
     req = scenario["requester"]
     bubbles = [f'<div class="bubble them"><span class="from">{e(req["name"])}</span>'
                f'<p>{e(scenario["opening_message"])}</p></div>']
@@ -271,7 +281,7 @@ def _tab_chat(scenario: dict, attempt, messages, ai_ok: bool) -> str:
         bubbles.append(f'<div class="bubble {side}"><span class="from">{e(who)}</span>'
                        f'<p>{e(m["body"])}</p></div>')
 
-    if ai_ok:
+    if ai.get("ok"):
         composer = f"""
       <form class="composer" method="post" action="/chat" id="chat-form">
         <input type="hidden" name="attempt_id" value="{attempt['id']}">
@@ -280,10 +290,11 @@ def _tab_chat(scenario: dict, attempt, messages, ai_ok: bool) -> str:
         <button class="btn primary small" type="submit">Send</button>
       </form>"""
     else:
-        composer = alert("warn",
-                         "Requester chat needs an API key. Set "
-                         "<code>ANTHROPIC_API_KEY</code> to interview the user; "
-                         "everything else works without it.")
+        # The provider layer already words this for whichever backend is
+        # configured — naming a key here would go stale the moment the
+        # provider changes, which is exactly what happened once.
+        composer = alert("warn", e(ai.get("detail", "Requester chat is unavailable."))
+                         + " Everything else works without it.")
 
     return f"""
 <div class="panel chat-panel">
@@ -457,7 +468,7 @@ def render_workspace(ctx: dict, scenario: dict, attempt, state: dict,
                      article_id: str = "", notice: str = "") -> str:
     minutes = minutes_since(attempt["started_at"])
     performed = {row["action"] for row in actions}
-    ai_ok = ctx.get("ai", {}).get("ok", False)
+    ai = ctx.get("ai", {})
 
     tabs = "".join(
         f'<a class="tab{" on" if key == tab else ""}" href="?id={attempt["id"]}'
@@ -466,7 +477,7 @@ def render_workspace(ctx: dict, scenario: dict, attempt, state: dict,
 
     panels = {
         "ticket": lambda: _tab_ticket(scenario, attempt, minutes),
-        "chat": lambda: _tab_chat(scenario, attempt, messages, ai_ok),
+        "chat": lambda: _tab_chat(scenario, attempt, messages, ai),
         "console": lambda: _tab_console(attempt, state, performed),
         "directory": lambda: _tab_directory(scenario),
         "kb": lambda: _tab_kb(scenario, query, article_id),

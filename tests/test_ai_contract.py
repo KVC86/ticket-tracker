@@ -329,6 +329,81 @@ class OpenAICompatibleHostTests(unittest.TestCase):
         self.assertEqual(client.chat.completions.create.call_count, 1)
 
 
+class UserFacingMessageTests(unittest.TestCase):
+    """The UI must never name a provider the app is not configured to use."""
+
+    def test_no_key_name_is_hardcoded_in_the_ui(self):
+        import re
+        from pathlib import Path
+        render_src = Path(__file__).resolve().parent.parent / "sim" / "render.py"
+        source = render_src.read_text(encoding="utf-8")
+        for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "claude", "gpt-"):
+            with self.subTest(term=name):
+                self.assertNotIn(name, source,
+                                 f"render.py names '{name}' directly; the "
+                                 "provider layer should word this instead")
+        self.assertIsNone(re.search(r"\banthropic\b", source, re.I))
+
+    def test_chat_tab_shows_the_configured_provider(self):
+        from sim import render
+        scenario = scenarios.get("mailbox-full-send-blocked")
+        attempt = Row(id=1, ticket_no="INC-000001", started_at="2026-07-22 09:00:00",
+                      hints_used=0)
+
+        for provider, expected in (("openai", "OPENAI_API_KEY"),
+                                   ("anthropic", "ANTHROPIC_API_KEY")):
+            with self.subTest(provider=provider):
+                with mock.patch.object(config, "PROVIDER", provider), \
+                     mock.patch.object(config, "OPENAI_API_KEY", ""), \
+                     mock.patch.object(config, "ANTHROPIC_API_KEY", ""):
+                    html = render._tab_chat(scenario, attempt, [], llm.status())
+                self.assertIn(expected, html)
+                other = ("ANTHROPIC_API_KEY" if provider == "openai"
+                         else "OPENAI_API_KEY")
+                self.assertNotIn(other, html)
+
+    def test_chat_tab_shows_the_composer_when_ready(self):
+        from sim import render
+        scenario = scenarios.get("mailbox-full-send-blocked")
+        attempt = Row(id=1, ticket_no="INC-000001", started_at="2026-07-22 09:00:00",
+                      hints_used=0)
+        html = render._tab_chat(scenario, attempt, [], {"ok": True, "detail": "ready"})
+        self.assertIn('id="chat-form"', html)
+
+
+class AccessCodeTests(unittest.TestCase):
+    """The gate and the field it needs must exist together.
+
+    They did not, once: SIM_ACCESS_CODE was enforced server-side while the
+    start form had no input for it, which locked every learner out of a live
+    deployment with no way in.
+    """
+
+    def start_page(self, code):
+        from sim import render
+        with mock.patch.object(config, "ACCESS_CODE", code):
+            return render.render_start({"learner": None, "ai": {"ok": True}})
+
+    def test_field_appears_when_a_code_is_set(self):
+        html = self.start_page("SECRET123")
+        self.assertIn('name="code"', html)
+        self.assertIn("Access code", html)
+        # Never render the code itself into the page.
+        self.assertNotIn("SECRET123", html)
+
+    def test_no_field_when_no_code_is_set(self):
+        self.assertNotIn('name="code"', self.start_page(""))
+
+    def test_gate_and_field_agree(self):
+        """Whatever the handler checks, the form must offer."""
+        from pathlib import Path
+        http_src = (Path(__file__).resolve().parent.parent
+                    / "sim" / "http.py").read_text(encoding="utf-8")
+        gated = 'config.ACCESS_CODE and self.field(fields, "code")' in http_src
+        self.assertTrue(gated, "the /start handler no longer checks the code")
+        self.assertIn('name="code"', self.start_page("X"))
+
+
 class OfflineBehaviourTests(unittest.TestCase):
     def test_missing_key_names_the_right_variable(self):
         for provider, var in (("openai", "OPENAI_API_KEY"),
