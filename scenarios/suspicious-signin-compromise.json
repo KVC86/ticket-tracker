@@ -1,0 +1,213 @@
+{
+  "id": "suspicious-signin-compromise",
+  "title": "Colleagues receiving odd invoice emails from a director",
+  "category": "Mail flow & security",
+  "priority": "Critical",
+  "difficulty": "Advanced",
+  "sla_minutes": 45,
+  "requester": {
+    "name": "Ingrid Halvorsen",
+    "upn": "ingrid.halvorsen@contoso.com",
+    "title": "Finance Director",
+    "department": "Finance",
+    "device": "Surface Pro 10 · Windows 11 · Entra joined",
+    "licenses": ["Microsoft 365 E5"]
+  },
+  "summary": "Recipients report emails from her asking to change bank details. She did not send them.",
+  "description": "Raised at 08:02. \"Two suppliers have phoned this morning asking me to confirm an email about changing our bank details. I have not sent anything like that. There is nothing in my Sent Items. One of them forwarded it back to me and it looks exactly like my signature. I was travelling last week and used the hotel wifi, if that matters.\"",
+  "opening_message": "Two of our suppliers have rung asking about an email from me about changing bank details. I didn't send it. It's not in my Sent Items but it definitely looks like it came from my address.",
+  "persona": "Senior, composed, takes it seriously and follows instructions precisely. Volunteers the travel detail early because she suspects it is relevant. Wants to know what to tell the suppliers.",
+  "symptom": "Mail is being sent from her mailbox that she did not send, and it does not appear in her Sent Items. She travelled internationally last week.",
+  "hidden_facts": [
+    {
+      "id": "mfa-prompt",
+      "fact": "You approved a Microsoft Authenticator prompt last Wednesday evening that you had not expected — you assumed it was Outlook reconnecting.",
+      "reveal_when": "the agent asks about unexpected MFA prompts, notifications you approved, or anything unusual while travelling"
+    },
+    {
+      "id": "travel-dates",
+      "fact": "You were in Oslo from Monday to Thursday last week and used the hotel wifi throughout.",
+      "reveal_when": "the agent asks about travel dates or where you were working from"
+    },
+    {
+      "id": "supplier-list",
+      "fact": "The two who called are Nordwind Logistics and Bricklane, both of whom you have live payment runs with.",
+      "reveal_when": "the agent asks who received the messages or who has contacted you"
+    }
+  ],
+  "red_herrings": [
+    "The empty Sent Items suggests spoofing from outside rather than a real compromise.",
+    "The hotel wifi invites a network-security theory that goes nowhere on its own.",
+    "There is a legitimate unrelated forwarding rule on the mailbox for her PA."
+  ],
+  "root_cause": "The account is compromised. An adversary-in-the-middle phishing page harvested her session token in Oslo, and she approved the resulting MFA prompt. The attacker signed in from an unfamiliar location, created a hidden inbox rule that moves anything containing 'bank', 'invoice' or 'payment' to RSS Subscriptions and marks it read, and is sending payment-redirection mail from her mailbox with Sent Items cleared.",
+  "expected_actions": [
+    {"id": "entra.user.signin_logs", "why": "Shows the successful sign-in from an unfamiliar location and the risk detection — this is the evidence that turns a suspicion into a confirmed compromise."},
+    {"id": "exchange.mailbox.properties", "why": "Exposes the malicious inbox rule and any forwarding, which is what keeps the fraud invisible to the victim."},
+    {"id": "exchange.message_trace", "why": "Establishes who actually received the fraudulent mail — needed to warn recipients and to size the incident."},
+    {"id": "entra.user.revoke_sessions", "why": "Revoking refresh tokens is what actually ends the attacker's access; a password reset alone leaves a stolen session valid."},
+    {"id": "entra.user.reset_password", "why": "Necessary alongside revocation so the attacker cannot simply sign in again."},
+    {"id": "entra.user.require_reregister_mfa", "why": "The attacker may have added their own authentication method; clearing registration removes any method they control."}
+  ],
+  "forbidden_actions": [
+    {"id": "exchange.quarantine.release", "penalty": 3, "why": "Releasing held mail during an active compromise risks delivering the attacker's own messages to their targets. Quarantine is helping you here."}
+  ],
+  "kb_articles": ["compromised-account-response", "phishing-triage", "verify-caller-identity"],
+  "resolution_keywords": ["compromise", "session", "inbox rule", "revoke"],
+  "success_flags": ["sessions-revoked", "password-reset", "mfa-reregistered"],
+  "hints": [
+    "Mail that recipients received but that never appears in Sent Items means either someone is spoofing her address, or someone is sending as her and cleaning up. Which does the evidence support?",
+    "Look at the sign-in logs for successful sign-ins she cannot account for, then look at what was created in the mailbox afterwards.",
+    "If a session token was stolen, changing the password alone does not end the session."
+  ],
+  "rubric_notes": {
+    "triage": "This is a security incident from the first sentence and should be treated as one: contain first, investigate in parallel, and escalate to the security team rather than working it quietly as a mail problem. Payment-redirection fraud with live payment runs is time-critical.",
+    "evidence": "Sign-in logs and the mailbox rules are the two decisive reads. Message trace defines the blast radius and the list of people who must be warned today.",
+    "remediation": "Containment order matters: revoke sessions and reset the password together, then clear MFA registrations, then remove the malicious rule. Resetting the password without revoking tokens leaves the attacker signed in. Removing the rule without containing the account means the attacker recreates it.",
+    "security": "Do not close on 'password changed'. The account's authentication methods must be inspected for attacker-added methods, the recipients of the fraudulent mail must be contacted through a channel the attacker does not control, and finance must be told before any payment run executes. The suppliers should be told by phone, not by email from the compromised mailbox.",
+    "communication": "She is a director facing supplier questions about fraud. Tell her plainly what happened, what has been done, what she must not do (approve any further prompts), and exactly what to tell the suppliers."
+  },
+  "tenant": {
+    "directory": [
+      {"name": "Ingrid Halvorsen", "upn": "ingrid.halvorsen@contoso.com", "title": "Finance Director", "department": "Finance", "status": "Enabled — risk: High"},
+      {"name": "Sofia Lindqvist", "upn": "sofia.lindqvist@contoso.com", "title": "AP Supervisor", "department": "Finance", "status": "Enabled"}
+    ],
+    "views": {
+      "entra.user.signin_logs": {
+        "title": "Sign-in logs — Ingrid Halvorsen, last 10 days",
+        "blocks": [
+          {"type": "table",
+           "columns": ["Time (UTC)", "IP / location", "Application", "Status", "Risk", "Detail"],
+           "rows": [
+             ["2026-07-22 05:41", "45.83.x.x · Lagos, NG", "Office 365 Exchange Online", "Success", "High", "Token replay — anomalous token detected"],
+             ["2026-07-21 23:12", "45.83.x.x · Lagos, NG", "Office 365 Exchange Online", "Success", "High", "Unfamiliar sign-in properties"],
+             ["2026-07-20 04:02", "45.83.x.x · Lagos, NG", "Exchange Web Services", "Success", "High", "Impossible travel"],
+             ["2026-07-16 19:48", "185.22.x.x · Oslo, NO", "Microsoft Office", "Success", "Medium", "MFA satisfied — Authenticator notification approved"],
+             ["2026-07-16 19:47", "45.83.x.x · Lagos, NG", "Microsoft Office", "Success", "High", "MFA satisfied — same session token as Oslo request"],
+             ["2026-07-16 09:03", "185.22.x.x · Oslo, NO", "Microsoft Teams", "Success", "None", "MFA satisfied"]
+           ]},
+          {"type": "note", "text": "On 16 July at 19:47 the same session token was used from two countries within a minute — the signature of an adversary-in-the-middle proxy. The MFA prompt Ingrid approved authorised the attacker's session, not her own. Access from Lagos has continued daily since, most recently forty minutes before she called."}
+        ]
+      },
+      "exchange.mailbox.properties": {
+        "title": "Mailbox properties and rules — ingrid.halvorsen@contoso.com",
+        "blocks": [
+          {"type": "kv", "rows": [
+            ["Recipient type", "UserMailbox"],
+            ["Forwarding SMTP address", "None"],
+            ["Total item size", "31.2 GB"],
+            ["Litigation hold", "Not enabled"],
+            ["Sent Items", "Empty since 2026-07-16"]
+          ]},
+          {"type": "table",
+           "columns": ["Inbox rule", "Created", "Conditions", "Actions", "Enabled"],
+           "rows": [
+             [".", "2026-07-16 19:52", "Subject or body contains: bank, invoice, payment, remittance, IBAN", "Move to RSS Subscriptions; mark as read", "Yes"],
+             ["PA copy", "2024-02-11", "From: contains contoso.com", "Forward to k.mensah@contoso.com", "Yes"]
+           ]},
+          {"type": "note", "text": "The rule named \".\" was created three minutes after the token theft. It hides exactly the replies Ingrid would have used to notice the fraud, which is why the first she heard of it was a phone call. The 2024 rule forwarding to her PA is legitimate and long-standing."}
+        ]
+      },
+      "exchange.message_trace": {
+        "title": "Message trace — sender ingrid.halvorsen@contoso.com, last 7 days",
+        "blocks": [
+          {"type": "table",
+           "columns": ["Time (UTC)", "Recipient", "Subject", "Status"],
+           "rows": [
+             ["2026-07-22 05:44", "billing@nordwind.example", "Updated remittance details — action required", "Delivered"],
+             ["2026-07-22 05:44", "accounts@bricklane-legal.example", "Updated remittance details — action required", "Delivered"],
+             ["2026-07-21 23:20", "ap@thornbury-tax.example", "Updated remittance details — action required", "Delivered"],
+             ["2026-07-21 23:20", "finance@harlowfinch.example", "Updated remittance details — action required", "Quarantined"],
+             ["2026-07-20 04:07", "sofia.lindqvist@contoso.com", "Please action today", "Delivered"]
+           ]},
+          {"type": "note", "text": "Five fraudulent messages, four delivered externally and one internally to the AP supervisor. Every recipient needs contacting today, by phone, before any payment run. One message was caught by quarantine — leave it there."}
+        ]
+      },
+      "entra.user.auth_methods": {
+        "title": "Authentication methods — Ingrid Halvorsen",
+        "blocks": [
+          {"type": "kv", "rows": [
+            ["Default sign-in method", "Microsoft Authenticator — notification"],
+            ["Microsoft Authenticator", "Registered · \"Ingrid Surface\" · enrolled 2024-01-08"],
+            ["Phone (SMS)", "Registered · +47 ••• ••• 412 — added 2026-07-16 19:55"],
+            ["FIDO2 security key", "Not registered"],
+            ["Temporary Access Pass", "None"]
+          ]},
+          {"type": "note", "text": "A phone number was added to her authentication methods three minutes after the compromise, from the attacker's session. She did not add it. Any method she does not recognise must be removed, not merely noted."}
+        ]
+      },
+      "entra.audit_logs": {
+        "title": "Audit log — activity on this account",
+        "blocks": [
+          {"type": "table",
+           "columns": ["Date", "Activity", "Actor", "IP", "Result"],
+           "rows": [
+             ["2026-07-16 19:52", "New-InboxRule", "ingrid.halvorsen@contoso.com", "45.83.x.x", "Success"],
+             ["2026-07-16 19:55", "User registered security info (phone)", "ingrid.halvorsen@contoso.com", "45.83.x.x", "Success"],
+             ["2026-07-20 04:05", "Add-MailboxPermission (attempted)", "ingrid.halvorsen@contoso.com", "45.83.x.x", "Failure — insufficient rights"],
+             ["2026-07-22 05:41", "Update user (job title)", "ingrid.halvorsen@contoso.com", "45.83.x.x", "Failure — insufficient rights"]
+           ]},
+          {"type": "note", "text": "The attacker has been probing for privilege beyond the mailbox and failing. Everything is attributed to Ingrid because it is being done as her."}
+        ]
+      }
+    },
+    "effects": {
+      "entra.user.revoke_sessions": {
+        "message": "Refresh tokens revoked. The attacker's stolen session is now invalid.",
+        "sets_flags": ["sessions-revoked"],
+        "result": {
+          "title": "Revoke sign-in sessions — completed",
+          "blocks": [
+            {"type": "kv", "rows": [
+              ["Target", "ingrid.halvorsen@contoso.com"],
+              ["Refresh tokens invalidated", "9"],
+              ["Active sessions terminated", "3 (Oslo, Lagos ×2)"],
+              ["Result", "Success"]
+            ]},
+            {"type": "note", "text": "This is the step that actually ends the intrusion — a stolen token survives a password change but not a revocation. Reset the password now as well, or the attacker signs straight back in with credentials they already have. Then clear the authentication methods they added, and remove the inbox rule."}
+          ]
+        }
+      },
+      "entra.user.reset_password": {
+        "message": "Password reset. On its own this does not evict an attacker holding a valid session token.",
+        "sets_flags": ["password-reset"],
+        "result": {
+          "title": "Reset password — completed",
+          "blocks": [
+            {"type": "kv", "rows": [
+              ["Target", "ingrid.halvorsen@contoso.com"],
+              ["Temporary password", "Fjord-Lantern-7730"],
+              ["Requires change at next sign-in", "Yes"],
+              ["Result", "Success"]
+            ]},
+            {"type": "note", "text": "Necessary but not sufficient. Existing refresh tokens remain valid until revoked, so if you have not revoked sessions the attacker still has access right now. Deliver the temporary password through a channel the attacker cannot read — not to the compromised mailbox."}
+          ]
+        }
+      },
+      "entra.user.require_reregister_mfa": {
+        "message": "Authentication methods cleared, including the phone number the attacker added.",
+        "sets_flags": ["mfa-reregistered"],
+        "result": {
+          "title": "Require re-register MFA — completed",
+          "blocks": [
+            {"type": "kv", "rows": [
+              ["Methods removed", "Microsoft Authenticator (Ingrid Surface), Phone +47 ••• ••• 412"],
+              ["Registration", "Required at next sign-in"],
+              ["Result", "Success"]
+            ]},
+            {"type": "note", "text": "The attacker-registered phone number is gone, which closes their route back in via self-service reset. Ingrid must re-enrol; walk her through it live, and verify her identity properly before you do — this is exactly the moment an attacker phones the service desk pretending to be her."}
+          ]
+        }
+      },
+      "exchange.quarantine.release": {
+        "message": "Released — during an active compromise. This delivered an attacker's message.",
+        "result": {
+          "title": "Release from quarantine — completed",
+          "blocks": [
+            {"type": "note", "text": "The quarantined message was one of the fraudulent remittance emails sent from the compromised mailbox. Releasing it delivered payment-redirection fraud to a supplier that the security stack had successfully stopped. Quarantine was doing its job."}
+          ]
+        }
+      }
+    }
+  }
+}

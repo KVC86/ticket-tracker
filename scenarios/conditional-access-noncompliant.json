@@ -1,0 +1,209 @@
+{
+  "id": "conditional-access-noncompliant",
+  "title": "New starter blocked on her laptop but fine on her phone",
+  "category": "Device & access policy",
+  "priority": "High",
+  "difficulty": "Advanced",
+  "sla_minutes": 60,
+  "requester": {
+    "name": "Hannah Ferreira",
+    "upn": "hannah.ferreira@contoso.com",
+    "title": "Data Analyst",
+    "department": "Commercial",
+    "device": "Dell Latitude 7450 · Windows 11 · Intune enrolled",
+    "licenses": ["Microsoft 365 E3", "Intune Plan 1"]
+  },
+  "summary": "Day three. Every Microsoft 365 app is blocked on the company laptop; the phone works.",
+  "description": "Raised at 08:15. \"It's my third day and I still can't get into anything on the laptop. Outlook, Teams, SharePoint — they all say my organisation doesn't allow this device. The exact same accounts work fine on my phone. IT set the laptop up for me on Monday. My manager is getting frustrated on my behalf.\"",
+  "opening_message": "Hi — I'm new, started Monday. My laptop won't let me into Outlook or Teams, it says something about my device not being allowed. But everything works on my phone, which is confusing.",
+  "persona": "New starter, apologetic, worried she is doing something wrong. Will read out error messages accurately if asked. Does not know what Intune or BitLocker are.",
+  "symptom": "Every M365 app on the company laptop is blocked with a message about the device not meeting requirements. The same account works on a personal phone.",
+  "hidden_facts": [
+    {
+      "id": "error-text",
+      "fact": "The exact message is: \"You can't get there from here — your organisation requires the device to be compliant.\"",
+      "reveal_when": "the agent asks for the exact wording of the error, or asks for a screenshot"
+    },
+    {
+      "id": "setup-monday",
+      "fact": "A technician set the laptop up on Monday morning and told you it was \"still finishing off in the background\".",
+      "reveal_when": "the agent asks how or when the laptop was set up"
+    },
+    {
+      "id": "bitlocker-prompt",
+      "fact": "The laptop asked you something about \"encrypting this drive\" on Monday and you clicked away from it because you did not know what it meant.",
+      "reveal_when": "the agent asks about prompts, pop-ups or anything unusual since setup"
+    }
+  ],
+  "red_herrings": [
+    "\"New starter can't sign in\" strongly suggests a licensing or provisioning problem; her licences are correct.",
+    "Her account was created three days ago, inviting a directory-sync theory in a cloud-only tenant.",
+    "The phone working is easy to misread as \"her account is fine, so it must be the apps\"."
+  ],
+  "root_cause": "The laptop is enrolled in Intune but non-compliant: BitLocker encryption never completed because the prompt was dismissed, so the device fails the compliance policy. A Conditional Access policy requires a compliant device for Office 365 on Windows, so every sign-in from the laptop is blocked with AADSTS53000. The phone is exempt because the policy scopes only Windows platforms.",
+  "expected_actions": [
+    {"id": "entra.user.signin_logs", "why": "AADSTS53000 with the policy name attached tells you immediately that this is a Conditional Access block, not a credential or licence problem."},
+    {"id": "intune.conditional_access.what_if", "why": "Confirms which policy applies to this user on this platform, and why the phone is unaffected."},
+    {"id": "intune.device.compliance", "why": "Names the exact setting that fails — this is the difference between 'the device is blocked' and 'BitLocker never finished'."},
+    {"id": "intune.device.sync", "why": "After encryption completes the device must check in for the compliance state, and therefore the token, to change."}
+  ],
+  "forbidden_actions": [
+    {"id": "entra.user.reset_password", "penalty": 2, "why": "Primary authentication succeeds — the block happens after it. A password reset on a nervous new starter adds friction and fixes nothing."},
+    {"id": "entra.user.require_reregister_mfa", "penalty": 2, "why": "MFA is being satisfied. Clearing her registration would strand a new starter who has only just enrolled, turning one blocked device into a total lockout."}
+  ],
+  "kb_articles": ["conditional-access-basics", "intune-compliance", "aadsts-codes"],
+  "resolution_keywords": ["compliance", "bitlocker", "conditional access", "device"],
+  "success_flags": ["device-compliant"],
+  "hints": [
+    "Same account, two devices, one works. What does a sign-in evaluate that is a property of the device rather than the person?",
+    "Read the failure code in the sign-in log and note which policy it names.",
+    "The policy demands a compliant device. Find out which specific compliance setting this laptop fails."
+  ],
+  "rubric_notes": {
+    "triage": "The phone working is the key observation and should be established in the first two minutes — it isolates the fault to the device, not the identity.",
+    "evidence": "Sign-in logs, then What-If, then compliance detail. Each narrows the scope; skipping to the device without reading the failure code is guessing correctly rather than diagnosing.",
+    "remediation": "The fix is to complete BitLocker encryption on the device and force a check-in, not to weaken the policy. Excluding her from the Conditional Access policy would clear the ticket and quietly remove a control from a live tenant.",
+    "security": "Never exclude a user or device from a Conditional Access policy to close a ticket. If an exclusion is genuinely needed, it is a change with an owner and an expiry, not a service desk action.",
+    "communication": "She is three days in and thinks she has broken something. Say plainly that she has not, explain what needs to finish on the laptop, and give a realistic timescale for the policy to catch up."
+  },
+  "tenant": {
+    "directory": [
+      {"name": "Hannah Ferreira", "upn": "hannah.ferreira@contoso.com", "title": "Data Analyst", "department": "Commercial", "status": "Enabled"},
+      {"name": "Ben Whitfield", "upn": "ben.whitfield@contoso.com", "title": "Commercial Manager (manager)", "department": "Commercial", "status": "Enabled"}
+    ],
+    "views": {
+      "entra.user.lookup": {
+        "title": "User properties — Hannah Ferreira",
+        "blocks": [
+          {"type": "kv", "rows": [
+            ["Display name", "Hannah Ferreira"],
+            ["User principal name", "hannah.ferreira@contoso.com"],
+            ["Account enabled", "Yes"],
+            ["Created", "2026-07-17 (3 days ago)"],
+            ["Source", "Cloud only"],
+            ["Licences", "Microsoft 365 E3, Intune Plan 1 — all services provisioned"],
+            ["Group memberships", "All Employees, Commercial-Team, Intune-Managed-Windows"],
+            ["Risk state", "None"]
+          ]},
+          {"type": "note", "text": "Provisioning is complete and correct. Nothing about the account explains a device-specific block."}
+        ]
+      },
+      "entra.user.signin_logs": {
+        "title": "Sign-in logs — last 20 sign-ins",
+        "blocks": [
+          {"type": "table",
+           "columns": ["Time (UTC)", "Application", "Device / platform", "Status", "Code", "Detail"],
+           "rows": [
+             ["2026-07-22 08:11", "Office 365 Exchange Online", "LAT-HF22 / Windows", "Failure", "53000", "Device is not compliant. Access blocked by Conditional Access policy \"Require compliant device for Office 365\"."],
+             ["2026-07-22 08:09", "Microsoft Teams", "LAT-HF22 / Windows", "Failure", "53000", "Device is not compliant. Access blocked by Conditional Access policy \"Require compliant device for Office 365\"."],
+             ["2026-07-22 07:58", "SharePoint Online", "LAT-HF22 / Windows", "Failure", "53000", "Device is not compliant."],
+             ["2026-07-22 07:44", "Microsoft Teams", "Hannah iPhone / iOS", "Success", "0", "MFA satisfied · policy \"Require app protection (iOS)\" satisfied"],
+             ["2026-07-21 16:20", "Office 365 Exchange Online", "LAT-HF22 / Windows", "Failure", "53000", "Device is not compliant."]
+           ]},
+          {"type": "note", "text": "Every Windows sign-in reaches the policy stage and is refused there — primary authentication and MFA both succeed first. The iOS sign-ins pass a different policy entirely."}
+        ]
+      },
+      "intune.conditional_access.what_if": {
+        "title": "Conditional Access What If — hannah.ferreira@contoso.com",
+        "blocks": [
+          {"type": "table",
+           "columns": ["Policy", "State", "Applies to this sign-in", "Grant control", "Result (Windows)", "Result (iOS)"],
+           "rows": [
+             ["Require compliant device for Office 365", "On", "Yes — platform: Windows", "Require device to be marked compliant", "BLOCKED", "Not in scope"],
+             ["Require MFA for all users", "On", "Yes", "Require multifactor authentication", "Satisfied", "Satisfied"],
+             ["Require app protection (iOS/Android)", "On", "No", "Require approved client app", "Not in scope", "Satisfied"],
+             ["Block legacy authentication", "On", "Yes", "Block", "Not triggered (modern auth)", "Not triggered"]
+           ]},
+          {"type": "note", "text": "One policy is doing this, it scopes only Windows, and its single grant control is device compliance. That is why the phone works and the laptop does not."}
+        ]
+      },
+      "intune.device.compliance": {
+        "title": "Device compliance — LAT-HF22",
+        "blocks": [
+          {"type": "kv", "rows": [
+            ["Device name", "LAT-HF22"],
+            ["Primary user", "hannah.ferreira@contoso.com"],
+            ["Ownership", "Corporate"],
+            ["Enrolled", "2026-07-20 09:14 (Autopilot)"],
+            ["Join type", "Microsoft Entra joined"],
+            ["Compliance state", "Not compliant"],
+            ["Last check-in", "2026-07-22 06:02 UTC"]
+          ]},
+          {"type": "table",
+           "columns": ["Compliance setting", "Required", "Reported", "Result"],
+           "rows": [
+             ["Require BitLocker", "Enabled", "Not encrypted — encryption not started", "FAIL"],
+             ["Require Secure Boot", "Enabled", "Enabled", "Pass"],
+             ["Minimum OS version", "10.0.22631", "10.0.26100", "Pass"],
+             ["Defender antimalware active", "Required", "Active, signatures current", "Pass"],
+             ["Firewall enabled", "Required", "Enabled", "Pass"]
+           ]},
+          {"type": "note", "text": "Exactly one setting fails: BitLocker was never started. The encryption policy prompted the user at first sign-in and the prompt was dismissed, so the drive is still unencrypted and the device is correctly marked non-compliant."}
+        ]
+      }
+    },
+    "effects": {
+      "intune.device.sync": [
+        {
+          "message": "Check-in requested. If encryption has completed, compliance re-evaluates and the Conditional Access block clears at the next token request.",
+          "sets_flags": ["device-compliant"],
+          "result": {
+            "title": "Force device sync — completed",
+            "blocks": [
+              {"type": "log", "lines": [
+                "08:41:02  Sync requested for LAT-HF22",
+                "08:41:47  Device checked in",
+                "08:41:49  BitLocker policy re-applied — encryption started (XTS-AES 256)",
+                "08:52:10  Encryption complete — recovery key escrowed to Entra ID",
+                "08:52:14  Compliance re-evaluated: COMPLIANT",
+                "08:52:15  Compliance state written to Microsoft Entra ID"
+              ]},
+              {"type": "kv", "rows": [
+                ["Compliance state", "Compliant"],
+                ["BitLocker", "Encrypted — recovery key escrowed"],
+                ["Result", "Success"]
+              ]},
+              {"type": "note", "text": "Hannah must sign out and back in — the existing tokens were issued before the state changed and will keep failing until they are refreshed. Confirm with her directly that Outlook and Teams open; do not close on the console reading 'compliant'."}
+            ]
+          },
+          "replace_views": {
+            "intune.device.compliance": {
+              "title": "Device compliance — LAT-HF22",
+              "blocks": [
+                {"type": "kv", "rows": [
+                  ["Compliance state", "Compliant"],
+                  ["Last check-in", "just now"],
+                  ["BitLocker", "Encrypted (XTS-AES 256), recovery key escrowed to Entra ID"]
+                ]},
+                {"type": "note", "text": "All compliance settings pass. The Conditional Access grant control is now satisfied for this device."}
+              ]
+            }
+          }
+        }
+      ],
+      "entra.user.reset_password": {
+        "message": "Password reset. The laptop is still blocked.",
+        "result": {
+          "title": "Reset password — completed",
+          "blocks": [
+            {"type": "log", "lines": [
+              "08:34:11  Sign-in with new password from LAT-HF22 — primary authentication SUCCESS",
+              "08:34:12  MFA satisfied",
+              "08:34:12  AADSTS53000 — Device is not compliant. Access blocked by Conditional Access."
+            ]},
+            {"type": "note", "text": "The block happens after authentication, so changing the credential cannot affect it. A new starter now has a second password to learn on day three."}
+          ]
+        }
+      },
+      "entra.user.require_reregister_mfa": {
+        "message": "MFA registration cleared. This has made things worse.",
+        "result": {
+          "title": "Require re-register MFA — completed",
+          "blocks": [
+            {"type": "note", "text": "Hannah's working phone sign-in now also fails: she has no registered method and must enrol again, and the laptop she would normally enrol from is blocked. One blocked device has become a full lockout."}
+          ]
+        }
+      }
+    }
+  }
+}

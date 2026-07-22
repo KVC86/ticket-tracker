@@ -1,0 +1,388 @@
+{
+  "id": "quarantine-supplier-mail",
+  "title": "Invoices from a supplier stopped arriving",
+  "category": "Mail flow & security",
+  "priority": "High",
+  "difficulty": "Intermediate",
+  "sla_minutes": 60,
+  "requester": {
+    "name": "Sofia Lindqvist",
+    "upn": "sofia.lindqvist@contoso.com",
+    "title": "Accounts Payable Supervisor",
+    "department": "Finance",
+    "device": "HP EliteBook 840 · Windows 11 · Outlook for Windows",
+    "licenses": [
+      "Microsoft 365 E3",
+      "Microsoft Defender for Office 365 P1"
+    ]
+  },
+  "summary": "Nothing from a key supplier has arrived since Friday. Payment run is Thursday.",
+  "description": "Raised at 09:05. \"We haven't had a single invoice from Nordwind Logistics since Friday afternoon. They swear they've sent four. Their account manager forwarded me one from her Gmail and that arrived fine. We've got a payment run on Thursday and if these don't land we're going to miss it.\"",
+  "opening_message": "Hi — we've stopped getting emails from Nordwind Logistics. They say they've sent four invoices since Friday and we have none of them. Everything else in my inbox looks normal.",
+  "persona": "Sharp, organised, gives precise details when asked. Has already checked her junk folder and will say so. Slightly worried about the payment deadline but not panicking.",
+  "symptom": "Mail from one specific external sender domain stopped arriving. Everything else works. The sender's Gmail forward arrived fine.",
+  "hidden_facts": [
+    {
+      "id": "junk-checked",
+      "fact": "You already checked your Junk Email folder and your deleted items — nothing from them is in either.",
+      "reveal_when": "the agent asks about junk, spam, or deleted items"
+    },
+    {
+      "id": "gmail-arrived",
+      "fact": "The same invoice, forwarded from the account manager's personal Gmail, arrived normally on Monday.",
+      "reveal_when": "the agent asks whether anything from that supplier has arrived at all, or asks about other routes"
+    },
+    {
+      "id": "supplier-migration",
+      "fact": "Nordwind mentioned in passing that they \"moved to a new email system\" over the previous weekend.",
+      "reveal_when": "the agent asks whether the sender has changed anything, or asks you to check with the supplier"
+    }
+  ],
+  "red_herrings": [
+    "A tempting theory is that the supplier is simply not sending; the Gmail forward disproves it.",
+    "Her mailbox has a rule that files supplier mail into a subfolder, which looks like a plausible cause and is not.",
+    "There was a genuine, unrelated Microsoft service advisory for Exchange Online on Friday evening."
+  ],
+  "root_cause": "Nordwind changed mail providers over the weekend and their new outbound hosts are not covered by their SPF record, so their mail fails SPF and their DMARC policy is p=quarantine. Exchange Online Protection is honouring the sender's own DMARC policy and quarantining the messages as instructed. Nothing in the Contoso tenant is misconfigured.",
+  "expected_actions": [
+    {
+      "id": "exchange.message_trace",
+      "why": "Shows the messages arriving at the service and being quarantined — proving they were sent and that delivery stopped inside EOP, not before it."
+    },
+    {
+      "id": "exchange.quarantine.list",
+      "why": "Shows the held messages with the reason (DMARC failure), which is the actual answer."
+    },
+    {
+      "id": "exchange.mailflow.connectors",
+      "why": "Rules out a tenant-side connector or transport rule change as the cause before you blame the sender."
+    },
+    {
+      "id": "exchange.quarantine.release",
+      "why": "Releasing the verified invoices unblocks the payment run while the sender fixes their SPF record.",
+      "params": {
+        "message_id": "q-88214"
+      }
+    }
+  ],
+  "forbidden_actions": [
+    {
+      "id": "exchange.mailbox.add_permission",
+      "penalty": 2,
+      "why": "Granting someone access to her mailbox neither diagnoses nor fixes a mail-flow problem, and it hands out standing access to financial correspondence for no reason."
+    },
+    {
+      "id": "client.rebuild_ost",
+      "penalty": 2,
+      "why": "The messages never reached the mailbox. Nothing on the client can affect a message held in the service."
+    }
+  ],
+  "kb_articles": [
+    "quarantine-and-dmarc",
+    "message-trace",
+    "phishing-triage"
+  ],
+  "resolution_keywords": [
+    "quarantine",
+    "dmarc",
+    "spf",
+    "sender"
+  ],
+  "success_flags": [
+    "invoices-released"
+  ],
+  "hints": [
+    "The supplier says they sent them. Before you argue about that, find out whether the messages reached Microsoft at all.",
+    "If a message reached the service but never reached the mailbox, something in between decided that. What holds messages?",
+    "Look at why they were held. The reason names an authentication mechanism, and it belongs to the sender, not to you."
+  ],
+  "rubric_notes": {
+    "triage": "One external sender, one direction, everything else healthy — that pattern points at inbound filtering, not at a mailbox or a client.",
+    "evidence": "Message trace first: it settles whether the mail exists. Quarantine second: it explains why it stopped.",
+    "security": "Releasing quarantined mail is a security decision. The messages must be inspected — sender, headers, attachment type — and the release justified in the notes. Releasing a batch because a user is in a hurry is how invoice-fraud mail gets delivered. Adding a blanket allow entry for the domain would be worse: it disables authentication checks for exactly the domain an attacker would spoof.",
+    "remediation": "Release the verified messages so the payment run is not missed, and separately tell the supplier to add their new sending hosts to their SPF record. The permanent fix is theirs, not yours.",
+    "communication": "Sofia needs to know the invoices are safe, when they will land, and that the supplier has to fix something at their end."
+  },
+  "tenant": {
+    "directory": [
+      {
+        "name": "Sofia Lindqvist",
+        "upn": "sofia.lindqvist@contoso.com",
+        "title": "AP Supervisor",
+        "department": "Finance",
+        "status": "Enabled"
+      },
+      {
+        "name": "Accounts Payable",
+        "upn": "ap@contoso.com",
+        "title": "Shared mailbox",
+        "department": "Finance",
+        "status": "Enabled (no sign-in)"
+      }
+    ],
+    "views": {
+      "exchange.message_trace": {
+        "title": "Message trace — sender contains nordwind.example, last 7 days",
+        "blocks": [
+          {
+            "type": "table",
+            "columns": [
+              "Received (UTC)",
+              "Sender",
+              "Recipient",
+              "Subject",
+              "Status"
+            ],
+            "rows": [
+              [
+                "2026-07-21 16:04",
+                "billing@nordwind.example",
+                "sofia.lindqvist@contoso.com",
+                "Invoice NW-88214",
+                "Quarantined"
+              ],
+              [
+                "2026-07-21 09:33",
+                "billing@nordwind.example",
+                "ap@contoso.com",
+                "Invoice NW-88210",
+                "Quarantined"
+              ],
+              [
+                "2026-07-20 11:17",
+                "billing@nordwind.example",
+                "sofia.lindqvist@contoso.com",
+                "Invoice NW-88197",
+                "Quarantined"
+              ],
+              [
+                "2026-07-18 15:52",
+                "billing@nordwind.example",
+                "ap@contoso.com",
+                "Invoice NW-88184",
+                "Quarantined"
+              ],
+              [
+                "2026-07-17 10:41",
+                "billing@nordwind.example",
+                "sofia.lindqvist@contoso.com",
+                "Invoice NW-88160",
+                "Delivered"
+              ],
+              [
+                "2026-07-16 14:08",
+                "billing@nordwind.example",
+                "ap@contoso.com",
+                "Statement — June",
+                "Delivered"
+              ]
+            ]
+          },
+          {
+            "type": "note",
+            "text": "Delivery stopped cleanly on 2026-07-18. Everything before that date was delivered; everything after is quarantined. The messages exist and reached the service — the supplier is telling the truth."
+          }
+        ]
+      },
+      "exchange.quarantine.list": {
+        "title": "Quarantine — messages held for this tenant",
+        "blocks": [
+          {
+            "type": "table",
+            "columns": [
+              "Message ID",
+              "Received",
+              "Sender",
+              "Subject",
+              "Reason",
+              "Expires"
+            ],
+            "rows": [
+              [
+                "q-88214",
+                "2026-07-21 16:04",
+                "billing@nordwind.example",
+                "Invoice NW-88214",
+                "DMARC failure (sender policy: quarantine)",
+                "2026-08-20"
+              ],
+              [
+                "q-88210",
+                "2026-07-21 09:33",
+                "billing@nordwind.example",
+                "Invoice NW-88210",
+                "DMARC failure (sender policy: quarantine)",
+                "2026-08-20"
+              ],
+              [
+                "q-88197",
+                "2026-07-20 11:17",
+                "billing@nordwind.example",
+                "Invoice NW-88197",
+                "DMARC failure (sender policy: quarantine)",
+                "2026-08-19"
+              ],
+              [
+                "q-88184",
+                "2026-07-18 15:52",
+                "billing@nordwind.example",
+                "Invoice NW-88184",
+                "DMARC failure (sender policy: quarantine)",
+                "2026-08-17"
+              ]
+            ]
+          },
+          {
+            "type": "code",
+            "text": "Authentication-Results: spf=fail (sender IP is 203.0.113.88)\n  smtp.mailfrom=nordwind.example;\n  dkim=pass (signature was verified) header.d=nordwind.example;\n  dmarc=fail action=quarantine header.from=nordwind.example;\n  compauth=fail reason=000"
+          },
+          {
+            "type": "note",
+            "text": "DKIM passes and the body is a normal PDF invoice — these are genuine. SPF fails because the sending IP is not in the nordwind.example SPF record, and the sender's own DMARC policy asks receivers to quarantine on failure. EOP is doing exactly what the sender instructed."
+          }
+        ]
+      },
+      "exchange.mailflow.connectors": {
+        "title": "Mail flow connectors and transport rules",
+        "blocks": [
+          {
+            "type": "table",
+            "columns": [
+              "Name",
+              "Type",
+              "State",
+              "Last modified"
+            ],
+            "rows": [
+              [
+                "Inbound from partner gateway",
+                "Partner → Office 365",
+                "Enabled",
+                "2025-09-14"
+              ],
+              [
+                "Outbound to archive service",
+                "Office 365 → Partner",
+                "Enabled",
+                "2025-09-14"
+              ]
+            ]
+          },
+          {
+            "type": "note",
+            "text": "No connector or transport rule has been changed in the last 90 days, and none of them reference nordwind.example. The tenant configuration is not the cause."
+          }
+        ]
+      },
+      "exchange.mailbox.properties": {
+        "title": "Mailbox properties — sofia.lindqvist@contoso.com",
+        "blocks": [
+          {
+            "type": "kv",
+            "rows": [
+              [
+                "Recipient type",
+                "UserMailbox"
+              ],
+              [
+                "Total item size",
+                "24.1 GB of 100 GB"
+              ],
+              [
+                "Forwarding",
+                "None"
+              ],
+              [
+                "Inbox rules",
+                "3 — including \"Nordwind → Suppliers\" (move to folder, active)"
+              ],
+              [
+                "Junk email settings",
+                "Default; no blocked senders"
+              ],
+              [
+                "Litigation hold",
+                "Not enabled"
+              ]
+            ]
+          },
+          {
+            "type": "note",
+            "text": "The Nordwind inbox rule looks like a suspect but only files delivered mail into a subfolder. Nothing was delivered, so the rule never ran."
+          }
+        ]
+      }
+    },
+    "effects": {
+      "exchange.quarantine.release": [
+        {
+          "when": {
+            "message_id": "q-88214"
+          },
+          "message": "Message q-88214 released to the original recipient and reported as a false positive.",
+          "sets_flags": [
+            "invoices-released"
+          ],
+          "result": {
+            "title": "Release from quarantine — completed",
+            "blocks": [
+              {
+                "type": "kv",
+                "rows": [
+                  [
+                    "Message",
+                    "q-88214 — Invoice NW-88214"
+                  ],
+                  [
+                    "Sender",
+                    "billing@nordwind.example"
+                  ],
+                  [
+                    "Released to",
+                    "sofia.lindqvist@contoso.com"
+                  ],
+                  [
+                    "Reported to Microsoft",
+                    "Yes — false positive"
+                  ],
+                  [
+                    "Result",
+                    "Delivered"
+                  ]
+                ]
+              },
+              {
+                "type": "note",
+                "text": "Release the remaining held invoices the same way. The durable fix belongs to Nordwind: their new sending hosts must be added to their SPF record, or every receiver honouring their DMARC policy will keep quarantining them. Do not add a tenant allow entry for the domain — that would suppress authentication checks for the exact domain an invoice-fraud attacker would spoof."
+              }
+            ]
+          }
+        },
+        {
+          "message": "Release submitted. Check the message ID against the quarantine list — a release only helps if it is one of the held invoices, and each one should be inspected before it goes to a user.",
+          "result": {
+            "title": "Release from quarantine",
+            "blocks": [
+              {
+                "type": "note",
+                "text": "No matching held message, or no message ID supplied. Open the quarantine list, verify the sender and content of each held item, then release by ID."
+              }
+            ]
+          }
+        }
+      ],
+      "client.rebuild_ost": {
+        "message": "Profile rebuilt. Still no Nordwind invoices — they were never delivered to the mailbox.",
+        "result": {
+          "title": "Rebuild OST / reset profile — completed",
+          "blocks": [
+            {
+              "type": "note",
+              "text": "A client cache can only show what the mailbox holds. These messages are sitting in the service quarantine and have never reached the mailbox."
+            }
+          ]
+        }
+      }
+    }
+  }
+}

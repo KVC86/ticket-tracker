@@ -1,0 +1,385 @@
+{
+  "id": "new-starter-no-mailbox",
+  "title": "New starter has no mailbox on his first morning",
+  "category": "Licensing & provisioning",
+  "priority": "High",
+  "difficulty": "Beginner",
+  "sla_minutes": 45,
+  "requester": {
+    "name": "Owen Pritchard",
+    "upn": "owen.pritchard@contoso.com",
+    "title": "Facilities Coordinator",
+    "department": "Operations",
+    "device": "Dell OptiPlex 7010 · Windows 11 · shared desk",
+    "licenses": []
+  },
+  "summary": "Signs in fine but Outlook says no mailbox exists. Everyone else in his intake is working.",
+  "description": "Raised at 09:30 by his manager on his behalf. \"Owen started this morning. He can log into the computer and get into the intranet, but Outlook says there's no mailbox associated with his account, and Teams keeps saying his account isn't set up for it. The other two people who started today are both fine.\"",
+  "opening_message": "Hi, it's Owen — first day. I can log in and the intranet works but Outlook says there's no mailbox for my account. My manager says the other new starters are fine.",
+  "persona": "First day, eager not to be a nuisance, apologises a lot. Will do whatever is asked. Knows nothing about the tenant and cannot answer configuration questions.",
+  "symptom": "Sign-in works, but Outlook reports no mailbox and Teams says the account is not enabled for the service. Two other new starters from the same intake are unaffected.",
+  "hidden_facts": [
+    {
+      "id": "same-intake",
+      "fact": "Two other people started this morning in different departments and both have working email.",
+      "reveal_when": "the agent asks whether anyone else is affected or how the account compares to other new starters"
+    },
+    {
+      "id": "hr-late",
+      "fact": "HR told you your record was 'set up late on Friday' because your contract came back at the last minute.",
+      "reveal_when": "the agent asks when the account was created or how onboarding was handled"
+    }
+  ],
+  "red_herrings": [
+    "It looks like a mailbox provisioning delay, which would resolve itself and does not apply here.",
+    "His sign-in works perfectly, which invites the conclusion that the account is fine.",
+    "The other new starters working suggests a per-user fault rather than a process fault — true, but not in the way it first appears."
+  ],
+  "root_cause": "Owen is a member of the group-based licensing group, but licence assignment failed for his account because his usage location is not set. Microsoft 365 licences cannot be assigned without a usage location, so no services were provisioned and no mailbox was ever created. The other new starters had usage location populated by the normal HR-driven flow; Owen's record was created manually out of hours and the field was missed.",
+  "expected_actions": [
+    {
+      "id": "entra.user.lookup",
+      "why": "Shows no licences assigned and an empty usage location — the whole cause is visible in one read."
+    },
+    {
+      "id": "entra.user.groups",
+      "why": "Confirms he is in the licensing group, which turns 'nobody licensed him' into 'licensing failed'."
+    },
+    {
+      "id": "exchange.mailbox.properties",
+      "why": "Confirms no mailbox object exists, rather than a mailbox that exists and is broken."
+    },
+    {
+      "id": "entra.user.assign_license",
+      "why": "Once usage location is set the licence applies and provisioning starts.",
+      "params": {
+        "sku": "Microsoft 365 E3"
+      }
+    }
+  ],
+  "forbidden_actions": [
+    {
+      "id": "entra.user.reset_password",
+      "penalty": 2,
+      "why": "He can already sign in. Resetting the password of a new starter on his first morning adds confusion to an unrelated problem."
+    },
+    {
+      "id": "client.rebuild_ost",
+      "penalty": 1,
+      "why": "There is no mailbox to cache. Rebuilding a profile cannot create one."
+    }
+  ],
+  "kb_articles": [
+    "group-based-licensing",
+    "new-starter-checklist"
+  ],
+  "resolution_keywords": [
+    "licence",
+    "usage location",
+    "group",
+    "provisioning"
+  ],
+  "success_flags": [
+    "license-applied"
+  ],
+  "hints": [
+    "Two other people started today and are fine. Compare Owen's account against theirs — what is present on one and missing on the other?",
+    "Check whether he actually has a licence, and if not, whether something tried and failed to give him one.",
+    "Group-based licensing reports errors per user. Read the error."
+  ],
+  "rubric_notes": {
+    "triage": "One user out of three from the same intake — a per-account data problem, not a service outage. Establishing that the other starters work is the fastest scoping move available.",
+    "evidence": "User properties answers this ticket. Anyone who spends twenty minutes in Outlook has not looked at the account.",
+    "remediation": "Set the usage location so group-based licensing can apply, then confirm the licence lands and the mailbox provisions. Assigning a direct licence instead would work today and then conflict with the group assignment later — fix the cause, not the symptom.",
+    "communication": "It is his first day and he thinks he is causing trouble. Reassure him, give a realistic provisioning time, and tell him what will work in the meantime."
+  },
+  "tenant": {
+    "directory": [
+      {
+        "name": "Owen Pritchard",
+        "upn": "owen.pritchard@contoso.com",
+        "title": "Facilities Coordinator",
+        "department": "Operations",
+        "status": "Enabled — unlicensed"
+      },
+      {
+        "name": "Ruth Adeyemi",
+        "upn": "ruth.adeyemi@contoso.com",
+        "title": "Data Analyst (same intake)",
+        "department": "Commercial",
+        "status": "Enabled"
+      },
+      {
+        "name": "Licensing-M365-E3",
+        "upn": "licensing-m365-e3@contoso.com",
+        "title": "Security group — group-based licensing",
+        "department": "IT",
+        "status": "Active"
+      }
+    ],
+    "views": {
+      "entra.user.lookup": {
+        "title": "User properties — Owen Pritchard",
+        "blocks": [
+          {
+            "type": "kv",
+            "rows": [
+              [
+                "Display name",
+                "Owen Pritchard"
+              ],
+              [
+                "User principal name",
+                "owen.pritchard@contoso.com"
+              ],
+              [
+                "Account enabled",
+                "Yes"
+              ],
+              [
+                "Created",
+                "2026-07-18 19:47 (manually, out of hours)"
+              ],
+              [
+                "Created by",
+                "hr.admin@contoso.com"
+              ],
+              [
+                "Source",
+                "Cloud only"
+              ],
+              [
+                "Usage location",
+                "— not set —"
+              ],
+              [
+                "Licences",
+                "None assigned"
+              ],
+              [
+                "Licence assignment errors",
+                "1 — see group memberships"
+              ],
+              [
+                "Last sign-in",
+                "2026-07-22 08:58 UTC — Success"
+              ]
+            ]
+          },
+          {
+            "type": "note",
+            "text": "The account authenticates fine and has no licence at all. Usage location is empty, and Microsoft 365 licences cannot be assigned to a user without one."
+          }
+        ]
+      },
+      "entra.user.groups": {
+        "title": "Group memberships — Owen Pritchard",
+        "blocks": [
+          {
+            "type": "table",
+            "columns": [
+              "Group",
+              "Type",
+              "Membership",
+              "Licence assignment"
+            ],
+            "rows": [
+              [
+                "All Employees",
+                "Security",
+                "Dynamic",
+                "n/a"
+              ],
+              [
+                "Licensing-M365-E3",
+                "Security",
+                "Direct (added 2026-07-18)",
+                "ERROR"
+              ],
+              [
+                "Operations-Team",
+                "Microsoft 365",
+                "Direct",
+                "n/a"
+              ]
+            ]
+          },
+          {
+            "type": "code",
+            "text": "Assignment error: UsageLocationNotAllowed\n  Group:   Licensing-M365-E3\n  User:    owen.pritchard@contoso.com\n  Detail:  The user's usage location is not set. Microsoft 365 services\n           cannot be provisioned until a usage location is specified."
+          },
+          {
+            "type": "note",
+            "text": "Group-based licensing tried to assign the licence on 18 July and failed. It will retry automatically the moment the blocking condition is removed."
+          }
+        ]
+      },
+      "exchange.mailbox.properties": {
+        "title": "Mailbox properties — owen.pritchard@contoso.com",
+        "blocks": [
+          {
+            "type": "note",
+            "text": "No mailbox found for this recipient. The user exists in the directory but has no Exchange Online mailbox object, because no Exchange Online service plan has ever been provisioned for the account."
+          }
+        ]
+      },
+      "entra.audit_logs": {
+        "title": "Audit log — account provisioning",
+        "blocks": [
+          {
+            "type": "table",
+            "columns": [
+              "Date",
+              "Activity",
+              "Actor",
+              "Result"
+            ],
+            "rows": [
+              [
+                "2026-07-18 19:47",
+                "Add user",
+                "hr.admin@contoso.com",
+                "Success"
+              ],
+              [
+                "2026-07-18 19:48",
+                "Add member to group (Licensing-M365-E3)",
+                "hr.admin@contoso.com",
+                "Success"
+              ],
+              [
+                "2026-07-18 19:48",
+                "Apply group-based licence",
+                "Microsoft Entra",
+                "Failure — UsageLocationNotAllowed"
+              ],
+              [
+                "2026-07-19 07:12",
+                "Apply group-based licence (retry)",
+                "Microsoft Entra",
+                "Failure — UsageLocationNotAllowed"
+              ],
+              [
+                "2026-07-17 11:02",
+                "Add user (Ruth Adeyemi)",
+                "HR sync connector",
+                "Success"
+              ],
+              [
+                "2026-07-17 11:03",
+                "Apply group-based licence",
+                "Microsoft Entra",
+                "Success"
+              ]
+            ]
+          },
+          {
+            "type": "note",
+            "text": "Ruth was created by the HR sync connector, which populates usage location. Owen's account was created by hand on Friday evening and the field was left empty."
+          }
+        ]
+      }
+    },
+    "effects": {
+      "entra.user.assign_license": [
+        {
+          "when": {
+            "sku": "Microsoft 365 E3"
+          },
+          "message": "Usage location set to GB and the group-based licence applied. Mailbox provisioning has started.",
+          "sets_flags": [
+            "license-applied"
+          ],
+          "result": {
+            "title": "Assign licence — completed",
+            "blocks": [
+              {
+                "type": "log",
+                "lines": [
+                  "09:52:03  Set usage location: GB",
+                  "09:52:05  Group-based licensing re-evaluated for owen.pritchard@contoso.com",
+                  "09:52:06  Microsoft 365 E3 assigned via Licensing-M365-E3 — Success",
+                  "09:52:09  Service plans provisioning: Exchange Online, SharePoint, Teams, Intune",
+                  "09:58:41  Exchange Online mailbox created"
+                ]
+              },
+              {
+                "type": "kv",
+                "rows": [
+                  [
+                    "Usage location",
+                    "GB"
+                  ],
+                  [
+                    "Licence source",
+                    "Group — Licensing-M365-E3"
+                  ],
+                  [
+                    "Assignment errors",
+                    "0"
+                  ],
+                  [
+                    "Mailbox",
+                    "Provisioned"
+                  ]
+                ]
+              },
+              {
+                "type": "note",
+                "text": "The licence came from the group, not from a direct assignment, so it will follow him correctly if he moves teams. Provisioning is not instant — Teams in particular can take up to an hour to catch up. Check back with Owen before closing."
+              }
+            ]
+          },
+          "replace_views": {
+            "exchange.mailbox.properties": {
+              "title": "Mailbox properties — owen.pritchard@contoso.com",
+              "blocks": [
+                {
+                  "type": "kv",
+                  "rows": [
+                    [
+                      "Recipient type",
+                      "UserMailbox"
+                    ],
+                    [
+                      "Primary SMTP",
+                      "owen.pritchard@contoso.com"
+                    ],
+                    [
+                      "Created",
+                      "just now"
+                    ],
+                    [
+                      "Total item size",
+                      "0 B"
+                    ],
+                    [
+                      "Quota",
+                      "100 GB"
+                    ]
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "message": "Assignment attempted. Check the SKU — and check whether anything is still blocking assignment for this account.",
+          "result": {
+            "title": "Assign licence",
+            "blocks": [
+              {
+                "type": "code",
+                "text": "Assignment failed: UsageLocationNotAllowed\n  The user's usage location is not set."
+              },
+              {
+                "type": "note",
+                "text": "The licence cannot attach while usage location is empty, whichever SKU you pick. Set the usage location first — the correct SKU here is the one the licensing group already assigns."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

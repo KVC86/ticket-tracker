@@ -1,0 +1,143 @@
+{
+  "id": "teams-guest-blocked",
+  "title": "External consultant can't be added to a Teams channel",
+  "category": "Teams & collaboration",
+  "priority": "Medium",
+  "difficulty": "Intermediate",
+  "sla_minutes": 45,
+  "requester": {
+    "name": "Rachel Osei",
+    "upn": "rachel.osei@contoso.com",
+    "title": "Head of Legal Operations",
+    "department": "Legal",
+    "device": "MacBook Air M3 · macOS 15 · Teams desktop",
+    "licenses": ["Microsoft 365 E5"]
+  },
+  "summary": "Adding an external counsel as a guest fails silently. Says the address can't be found.",
+  "description": "Raised at 14:10. \"I'm trying to add our external counsel to the Merger Workstream team. When I type her address Teams says it can't find anyone by that name, and if I click 'add as guest' nothing happens. We added someone from a different firm to a different team last month and that was fine. Completion is in three weeks and she needs the document set.\"",
+  "opening_message": "Hi — I can't add our external counsel to a Teams team. Her email just comes back as not found. I've added guests before so I know roughly how it works.",
+  "persona": "Senior, precise, used to being unblocked quickly. Slightly impatient with vagueness. Will supply exact addresses and dates on request.",
+  "symptom": "Adding one specific external address as a guest fails; guests from other domains have been added successfully in the past.",
+  "hidden_facts": [
+    {
+      "id": "worked-before",
+      "fact": "Last month you added a solicitor from Harlow & Finch and that worked without any trouble.",
+      "reveal_when": "the agent asks whether guest invitations have ever worked, or about previous guests"
+    },
+    {
+      "id": "the-domain",
+      "fact": "Her address is m.kaufmann@bricklane-legal.example — a firm you have only started working with this quarter.",
+      "reveal_when": "the agent asks for the exact address or the guest's domain"
+    },
+    {
+      "id": "no-error-detail",
+      "fact": "There is no error code, just \"We didn't find any matches\" under the search box.",
+      "reveal_when": "the agent asks exactly what appears on screen"
+    }
+  ],
+  "red_herrings": [
+    "The guest previously added successfully makes this look like a per-user rather than per-domain problem.",
+    "Her Teams client is a version behind, which invites a reinstall.",
+    "It is easy to assume the guest must accept an invitation first — no invitation is ever generated here."
+  ],
+  "root_cause": "External collaboration is set to allow invitations only to an allow-listed set of domains. bricklane-legal.example is not on the list, so directory search returns nothing and no invitation is generated. The previously added firm is on the list, which is why that one worked.",
+  "expected_actions": [
+    {"id": "teams.external_access", "why": "Shows the collaboration restriction and the allow list — the answer is here, and so is the reason a different firm worked."},
+    {"id": "entra.audit_logs", "why": "Confirms no invitation was ever created for this address, which distinguishes 'blocked' from 'sent and not accepted'."},
+    {"id": "entra.user.lookup", "why": "Confirms the guest object does not exist in the directory rather than existing in a broken state."},
+    {"id": "teams.user.policies", "why": "Confirms Rachel's own policies permit guest access, so the restriction is tenant-level rather than assigned to her."}
+  ],
+  "forbidden_actions": [
+    {"id": "entra.user.assign_license", "penalty": 2, "why": "Guests do not consume a licence for collaboration. Assigning one to solve an invitation block is both wrong and billable."},
+    {"id": "entra.user.reset_password", "penalty": 2, "why": "Nobody has failed to authenticate. There is no account here to reset."}
+  ],
+  "kb_articles": ["guest-access-external-collaboration", "least-privilege-sharing"],
+  "resolution_keywords": ["guest", "domain", "external collaboration", "allow list"],
+  "success_flags": [],
+  "hints": [
+    "One firm worked and another does not. What differs between them that the tenant could be evaluating?",
+    "Check the tenant's external collaboration settings before looking at Teams itself.",
+    "If no invitation was ever created, the block happened before anything was sent. Find what does that."
+  ],
+  "rubric_notes": {
+    "triage": "One domain fails, another succeeds — that comparison is available in the first two minutes and localises the fault to a domain-level control.",
+    "evidence": "External access settings plus the audit log together prove both what is blocking it and that nothing was silently sent.",
+    "remediation": "This is deliberately not a service desk fix. Adding a domain to the external collaboration allow list is a governance change with an owner — raise it to the identity team with the business justification and the requester's name, and tell Rachel what you have raised and who decides. A learner who reaches for the setting and changes it has quietly widened the tenant's external exposure to close a ticket.",
+    "security": "Allow lists exist because someone decided them. Bypassing one to unblock a user, or suggesting SharePoint sharing links as an end-run around it, defeats the control rather than serving it.",
+    "communication": "She has a three-week deadline. Give her the actual status, who is deciding, and a realistic timescale — not 'it's with another team'."
+  },
+  "tenant": {
+    "directory": [
+      {"name": "Rachel Osei", "upn": "rachel.osei@contoso.com", "title": "Head of Legal Operations", "department": "Legal", "status": "Enabled"},
+      {"name": "S. Whitcombe", "upn": "s.whitcombe_harlowfinch.example#EXT#@contoso.onmicrosoft.com", "title": "Guest — Harlow & Finch", "department": "External", "status": "Enabled (guest)"}
+    ],
+    "views": {
+      "teams.external_access": {
+        "title": "External collaboration settings — Contoso tenant",
+        "blocks": [
+          {"type": "kv", "rows": [
+            ["Guest user access", "Guests have limited access to properties and memberships"],
+            ["Who can invite guests", "Member users and users assigned to specific admin roles"],
+            ["Collaboration restrictions", "Allow invitations only to the specified domains"],
+            ["Setting last modified", "2026-02-03 by security.admin@contoso.com"],
+            ["Teams guest access", "Enabled"],
+            ["Teams external access (federation)", "Allowed for specific domains"]
+          ]},
+          {"type": "table",
+           "columns": ["Allowed domain", "Added", "Added by"],
+           "rows": [
+             ["harlowfinch.example", "2025-08-19", "security.admin@contoso.com"],
+             ["kpmg-advisory.example", "2025-08-19", "security.admin@contoso.com"],
+             ["nordwind.example", "2026-01-12", "security.admin@contoso.com"],
+             ["thornbury-tax.example", "2026-02-03", "security.admin@contoso.com"]
+           ]},
+          {"type": "note", "text": "bricklane-legal.example is not on the allow list. With this restriction in force, invitations to any other domain are refused before an invitation object is created — which is why directory search returns no matches and nothing appears to happen."}
+        ]
+      },
+      "entra.audit_logs": {
+        "title": "Audit log — guest invitation activity, last 30 days",
+        "blocks": [
+          {"type": "table",
+           "columns": ["Date", "Activity", "Target", "Actor", "Result"],
+           "rows": [
+             ["2026-07-22 14:06", "Invite external user", "m.kaufmann@bricklane-legal.example", "rachel.osei@contoso.com", "Failure — domain not allowed"],
+             ["2026-07-22 13:58", "Invite external user", "m.kaufmann@bricklane-legal.example", "rachel.osei@contoso.com", "Failure — domain not allowed"],
+             ["2026-06-18 11:24", "Invite external user", "s.whitcombe@harlowfinch.example", "rachel.osei@contoso.com", "Success"],
+             ["2026-06-18 11:31", "Redeem invitation", "s.whitcombe@harlowfinch.example", "guest", "Success"]
+           ]},
+          {"type": "note", "text": "Both of today's attempts were refused at the tenant boundary. No invitation was created and nothing was emailed — the guest has not simply failed to accept."}
+        ]
+      },
+      "entra.user.lookup": {
+        "title": "Directory search — m.kaufmann@bricklane-legal.example",
+        "blocks": [
+          {"type": "note", "text": "No object found. No guest user, no pending invitation, no soft-deleted account. From the directory's point of view this person has never existed here."}
+        ]
+      },
+      "teams.user.policies": {
+        "title": "Assigned Teams policies — Rachel Osei",
+        "blocks": [
+          {"type": "kv", "rows": [
+            ["Messaging policy", "Contoso-Standard"],
+            ["Meeting policy", "Contoso-Standard"],
+            ["Guest access (tenant)", "Enabled"],
+            ["Can add guests to teams she owns", "Yes"],
+            ["Team", "Merger Workstream — she is an owner"]
+          ]},
+          {"type": "note", "text": "Rachel has every permission she needs. Nothing about her account or her policies is causing this; the restriction is tenant-wide and domain-based."}
+        ]
+      }
+    },
+    "effects": {
+      "entra.user.assign_license": {
+        "message": "Licence assigned to nothing useful — there is no guest object to license.",
+        "result": {
+          "title": "Assign licence",
+          "blocks": [
+            {"type": "note", "text": "Guest accounts do not require a licence for collaboration, and in any case no guest account exists. This spends money and moves the ticket nowhere."}
+          ]
+        }
+      }
+    }
+  }
+}

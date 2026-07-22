@@ -1,0 +1,187 @@
+{
+  "id": "onedrive-sync-stopped",
+  "title": "OneDrive stopped syncing and the laptop is out of space",
+  "category": "SharePoint & OneDrive",
+  "priority": "Medium",
+  "difficulty": "Intermediate",
+  "sla_minutes": 45,
+  "requester": {
+    "name": "Leyla Demir",
+    "upn": "leyla.demir@contoso.com",
+    "title": "Bid Writer",
+    "department": "Commercial",
+    "device": "Surface Laptop Go 3 · Windows 11 · 128 GB SSD",
+    "licenses": ["Microsoft 365 E3"]
+  },
+  "summary": "OneDrive icon has been red for two days. A bid submission is due tomorrow afternoon.",
+  "description": "Raised at 15:05. \"The OneDrive cloud in the corner has had a red cross on it since Monday and I keep getting a message about not enough space. I've got a bid going out tomorrow and I'm terrified the version I'm working on isn't backed up anywhere. I did add the whole Bids library to my computer last week so I could work on the train.\"",
+  "opening_message": "My OneDrive has a red X and says there isn't enough space. I've got a bid due tomorrow and I don't know if my work is saved anywhere except this laptop.",
+  "persona": "Genuinely anxious about losing work before a deadline. Cooperative and quick to follow instructions. Mentions the train journey and offline working if asked why she added the library.",
+  "symptom": "The OneDrive client shows a sync error and reports insufficient disk space. Files edited in the last two days may exist only locally.",
+  "hidden_facts": [
+    {
+      "id": "added-library",
+      "fact": "Last week you used \"Add shortcut to OneDrive\" on the whole Bids document library so you could work offline on the train.",
+      "reveal_when": "the agent asks what changed recently, or what you added or started syncing"
+    },
+    {
+      "id": "always-keep",
+      "fact": "You right-clicked the Bids folder and chose \"Always keep on this device\" because you did not trust the online-only files on the train.",
+      "reveal_when": "the agent asks about Files On-Demand, offline availability, or how you made files available on the train"
+    },
+    {
+      "id": "current-work",
+      "fact": "The bid you are working on is in your own Documents folder, not in the Bids library.",
+      "reveal_when": "the agent asks where the file you are worried about actually lives"
+    }
+  ],
+  "red_herrings": [
+    "Her OneDrive storage quota is nowhere near full, which invites confusion between cloud quota and local disk.",
+    "A recent Windows update installed on Sunday looks like a plausible trigger.",
+    "'Red X on OneDrive' pulls people toward resetting the client, which clears the error display without addressing the cause."
+  ],
+  "root_cause": "She used \"Always keep on this device\" on a 96 GB shared library shortcut, which forced every file to download and filled a 128 GB SSD. OneDrive halted sync when free space ran out, so recent local edits have never uploaded. Cloud storage is fine; local disk is the constraint.",
+  "expected_actions": [
+    {"id": "sharepoint.onedrive.sync_status", "why": "Shows the error, the free-space figure and the pinned-content size — cause and consequence in one view."},
+    {"id": "sharepoint.site.permissions", "why": "Confirms the Bids library she added is a shared library shortcut rather than her own content, which explains the volume."},
+    {"id": "client.run_diagnostic", "why": "Establishes what is still pending upload, which is the part she actually cares about before the deadline."},
+    {"id": "client.onedrive.free_space", "why": "Freeing space by returning the pinned library to online-only lets the queued uploads complete."}
+  ],
+  "forbidden_actions": [
+    {"id": "entra.user.assign_license", "penalty": 2, "why": "Her cloud quota is 6% used. Buying storage addresses a limit she is nowhere near, while the actual constraint is a full local disk."}
+  ],
+  "kb_articles": ["onedrive-files-on-demand", "onedrive-recycle-bin"],
+  "resolution_keywords": ["disk space", "files on demand", "sync", "pinned"],
+  "success_flags": ["space-reclaimed"],
+  "hints": [
+    "There are two different kinds of 'space' in play here. Check both before you decide which one ran out.",
+    "Something changed last week that made a lot of files land on this laptop. Ask her what she did to prepare for the train.",
+    "Before you free anything up, find out what is still waiting to upload — that is the part with a deadline attached."
+  ],
+  "rubric_notes": {
+    "triage": "The deadline makes protecting unsynced work the first priority, ahead of tidying the disk. Establishing what is pending upload before changing anything is the professional move.",
+    "evidence": "Sync status distinguishes cloud quota from local disk immediately. Anyone who resets the client first has destroyed the pending-upload queue they had not yet inspected.",
+    "remediation": "Return the pinned library to online-only to reclaim space, let the queue drain, and confirm her bid document shows as uploaded. Then explain Files On-Demand so it does not recur before the next train journey.",
+    "communication": "She is frightened of losing work. Address that first and explicitly, and confirm the specific file is safe by name."
+  },
+  "tenant": {
+    "directory": [
+      {"name": "Leyla Demir", "upn": "leyla.demir@contoso.com", "title": "Bid Writer", "department": "Commercial", "status": "Enabled"}
+    ],
+    "views": {
+      "sharepoint.onedrive.sync_status": {
+        "title": "OneDrive sync status — SURF-LD09",
+        "blocks": [
+          {"type": "kv", "rows": [
+            ["Sync state", "Paused — error 0x80070070 (insufficient disk space)"],
+            ["Paused since", "2026-07-20 21:14"],
+            ["Local free space", "1.2 GB of 128 GB"],
+            ["OneDrive cloud storage used", "58 GB of 1 TB (6%)"],
+            ["Files On-Demand", "Enabled"],
+            ["Pinned (\"Always keep on this device\")", "96.4 GB — Bids (shared library shortcut)"],
+            ["Pending upload", "34 files · 412 MB"],
+            ["Last successful upload", "2026-07-20 21:11"]
+          ]},
+          {"type": "table",
+           "columns": ["Pending file", "Modified", "Size", "State"],
+           "rows": [
+             ["Documents/Bid — Northgate/Northgate response v11.docx", "2026-07-22 14:51", "8.4 MB", "Waiting for space"],
+             ["Documents/Bid — Northgate/Pricing model.xlsx", "2026-07-22 13:02", "2.1 MB", "Waiting for space"],
+             ["Documents/Bid — Northgate/Appendix C.pdf", "2026-07-21 17:40", "19.8 MB", "Waiting for space"]
+           ]},
+          {"type": "note", "text": "Cloud storage is barely used — the constraint is the 128 GB local disk. Thirty-four files, including tomorrow's bid response, exist only on this laptop and have never uploaded."}
+        ]
+      },
+      "sharepoint.site.permissions": {
+        "title": "Shared library — /sites/commercial/Bids",
+        "blocks": [
+          {"type": "kv", "rows": [
+            ["Library", "Bids"],
+            ["Site", "/sites/commercial"],
+            ["Total size", "96.4 GB · 61,200 items"],
+            ["Leyla's access", "Edit (via Commercial-Team group)"],
+            ["Added to her OneDrive", "2026-07-16 — \"Add shortcut to OneDrive\""]
+          ]},
+          {"type": "note", "text": "This is the whole team's bid history, not her own content. As an online-only shortcut it costs nothing locally; pinned, it does not fit on the device."}
+        ]
+      },
+      "client.run_diagnostic": {
+        "title": "Diagnostic — OneDrive client",
+        "blocks": [
+          {"type": "log", "lines": [
+            "OneDrive.exe 24.161.0812.0002 — running",
+            "Account: leyla.demir@contoso.com (Business)",
+            "Sync root: C:\\Users\\leyla.demir\\OneDrive - Contoso",
+            "ERROR 0x80070070  There is not enough space on the disk.",
+            "Upload queue: 34 items, 412 MB — held",
+            "Download queue: 0 items",
+            "Pinned content: 96.4 GB (Bids shortcut, recursive pin applied 2026-07-16)",
+            "Volume C: 1.2 GB free of 127.4 GB"
+          ]},
+          {"type": "note", "text": "The client is healthy and the account is fine. It has stopped because it physically cannot write. Nothing in the upload queue has been lost — it is held, not discarded."}
+        ]
+      },
+      "entra.user.lookup": {
+        "title": "User properties — Leyla Demir",
+        "blocks": [
+          {"type": "kv", "rows": [
+            ["Account enabled", "Yes"],
+            ["Licences", "Microsoft 365 E3"],
+            ["OneDrive quota", "1 TB (58 GB used)"],
+            ["Last sign-in", "2026-07-22 08:30 UTC — Success"]
+          ]},
+          {"type": "note", "text": "No account or licensing problem. Her cloud quota has 942 GB free."}
+        ]
+      }
+    },
+    "effects": {
+      "client.onedrive.free_space": {
+        "message": "Pinned content returned to online-only. Space reclaimed and the upload queue has started draining.",
+        "sets_flags": ["space-reclaimed"],
+        "result": {
+          "title": "Free space / reset local availability — completed",
+          "blocks": [
+            {"type": "log", "lines": [
+              "15:22:04  Bids shortcut set to 'Free up space' (online-only)",
+              "15:22:06  Dehydrating 61,200 items…",
+              "15:29:51  Reclaimed 95.8 GB — free space now 97.0 GB",
+              "15:29:58  Sync resumed",
+              "15:31:12  Upload queue: 34 of 34 uploaded",
+              "15:31:12  Northgate response v11.docx — uploaded, version 11 available in the cloud"
+            ]},
+            {"type": "kv", "rows": [
+              ["Sync state", "Up to date"],
+              ["Local free space", "97.0 GB"],
+              ["Pending upload", "0"],
+              ["Result", "Success"]
+            ]},
+            {"type": "note", "text": "Confirm to Leyla by name that Northgate response v11.docx is now in the cloud. Files On-Demand keeps the whole library browsable; anything she opens downloads on demand. If she needs genuine offline access on the train, pin only the specific folder she is working from — not a 96 GB library."}
+          ]
+        },
+        "replace_views": {
+          "sharepoint.onedrive.sync_status": {
+            "title": "OneDrive sync status — SURF-LD09",
+            "blocks": [
+              {"type": "kv", "rows": [
+                ["Sync state", "Up to date — 0 errors"],
+                ["Local free space", "97.0 GB of 128 GB"],
+                ["Pinned content", "0 GB"],
+                ["Pending upload", "0"],
+                ["Last successful upload", "just now"]
+              ]}
+            ]
+          }
+        }
+      },
+      "entra.user.assign_license": {
+        "message": "Licence action completed. The laptop is still full.",
+        "result": {
+          "title": "Assign licence — completed",
+          "blocks": [
+            {"type": "note", "text": "Her cloud quota was 6% used. Additional storage does not add capacity to a 128 GB SSD, which is the thing that actually ran out."}
+          ]
+        }
+      }
+    }
+  }
+}

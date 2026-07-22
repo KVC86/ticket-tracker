@@ -1,0 +1,433 @@
+{
+  "id": "shared-mailbox-missing",
+  "title": "Shared mailbox never appeared in Outlook after access was granted",
+  "category": "Exchange Online",
+  "priority": "Medium",
+  "difficulty": "Intermediate",
+  "sla_minutes": 60,
+  "requester": {
+    "name": "Marcus Bell",
+    "upn": "marcus.bell@contoso.com",
+    "title": "Credit Controller",
+    "department": "Finance",
+    "device": "Dell Latitude 5540 · Windows 11 · Outlook for Windows (Current Channel)",
+    "licenses": [
+      "Microsoft 365 E3"
+    ]
+  },
+  "summary": "Was granted access to the AP shared mailbox two days ago. It has not shown up in his Outlook.",
+  "description": "Raised at 10:12. \"Someone on the service desk gave me access to the Accounts Payable mailbox on Monday — the ticket says it was done. It's Wednesday and it still isn't in my Outlook. I can get to it on the web version if I open it manually, but I need it in normal Outlook because I work out of that folder list all day.\"",
+  "opening_message": "Morning. I got access to the Accounts Payable mailbox on Monday but it's still not showing in my Outlook on the desktop. It does work if I go to it in the browser though. Is it just slow?",
+  "persona": "Practical and patient, mildly exasperated at having to chase. Comfortable following instructions on his own machine. Will mention the browser working if asked what he has tried.",
+  "symptom": "The shared mailbox opens fine in Outlook on the web but never appears in the folder list in desktop Outlook.",
+  "hidden_facts": [
+    {
+      "id": "web-works",
+      "fact": "Opening the mailbox manually in Outlook on the web works perfectly — you can read and send.",
+      "reveal_when": "the agent asks whether you can access it any other way, or asks about Outlook on the web"
+    },
+    {
+      "id": "not-restarted",
+      "fact": "You have not fully closed Outlook since Friday — you just lock the laptop at night.",
+      "reveal_when": "the agent asks whether you have restarted Outlook or signed out and back in"
+    },
+    {
+      "id": "colleague-fine",
+      "fact": "Your colleague Ade got access to the same mailbox last month and it appeared in his Outlook automatically.",
+      "reveal_when": "the agent asks whether anyone else has the same access or the same problem"
+    }
+  ],
+  "red_herrings": [
+    "Marcus assumes it is a licensing problem because \"the mailbox doesn't have a licence\" — shared mailboxes under 50 GB do not need one.",
+    "His OST is large and slow, which invites an unnecessary profile rebuild.",
+    "Outlook is a build behind current, which is tempting to blame and irrelevant here."
+  ],
+  "root_cause": "Full Access was granted with auto-mapping disabled (-AutoMapping $false), so Outlook was never told to add the mailbox to his profile. Permission is correct — which is why Outlook on the web works — but the desktop client only auto-adds mailboxes when the auto-mapping attribute is set, and that attribute is only evaluated when Outlook builds the profile.",
+  "expected_actions": [
+    {
+      "id": "exchange.mailbox.permissions",
+      "why": "Shows Full Access is present but AutoMapping is False — the whole answer is in this one view."
+    },
+    {
+      "id": "exchange.mailbox.properties",
+      "why": "Confirms the mailbox type is Shared and under the 50 GB unlicensed limit, killing the licensing theory."
+    },
+    {
+      "id": "entra.audit_logs",
+      "why": "Shows how and when the permission was granted, including the flag that was used."
+    },
+    {
+      "id": "exchange.mailbox.add_permission",
+      "why": "Re-granting Full Access with auto-mapping enabled is the fix; the mailbox is added when Outlook next restarts.",
+      "params": {
+        "access": "FullAccess",
+        "automapping": "Enabled"
+      }
+    }
+  ],
+  "forbidden_actions": [
+    {
+      "id": "client.rebuild_ost",
+      "penalty": 2,
+      "why": "Rebuilding the profile destroys a working local cache to work around a server-side attribute. The mailbox still will not auto-map, so it costs the user an afternoon of re-sync and fixes nothing."
+    },
+    {
+      "id": "entra.user.assign_license",
+      "penalty": 2,
+      "why": "A shared mailbox under 50 GB does not need a licence. Assigning one spends money and does not change auto-mapping."
+    }
+  ],
+  "kb_articles": [
+    "shared-mailbox-automapping",
+    "outlook-profile-troubleshooting"
+  ],
+  "resolution_keywords": [
+    "automapping",
+    "full access",
+    "permission",
+    "outlook"
+  ],
+  "success_flags": [
+    "automapping-enabled"
+  ],
+  "hints": [
+    "It works in the browser and not in the desktop client. What does the desktop client need that the browser does not?",
+    "Look closely at how the Full Access permission was granted — not just whether it exists.",
+    "There is a flag on Add-MailboxPermission that decides whether Outlook adds the mailbox for you."
+  ],
+  "rubric_notes": {
+    "triage": "One user, one mailbox, and it works on the web — that split immediately localises the fault to profile construction rather than permissions or licensing.",
+    "evidence": "Mailbox permissions is the decisive read. Anyone who rebuilds a profile before looking at AutoMapping is guessing.",
+    "remediation": "Remove and re-add Full Access with auto-mapping enabled, then have him fully close and reopen Outlook. Auto-mapping is only evaluated at profile build.",
+    "communication": "Set the expectation that it appears after a full restart of Outlook, not immediately, and that the browser workaround still works in the meantime."
+  },
+  "tenant": {
+    "directory": [
+      {
+        "name": "Marcus Bell",
+        "upn": "marcus.bell@contoso.com",
+        "title": "Credit Controller",
+        "department": "Finance",
+        "status": "Enabled"
+      },
+      {
+        "name": "Accounts Payable",
+        "upn": "ap@contoso.com",
+        "title": "Shared mailbox",
+        "department": "Finance",
+        "status": "Enabled (no sign-in)"
+      },
+      {
+        "name": "Ade Salami",
+        "upn": "ade.salami@contoso.com",
+        "title": "Credit Controller",
+        "department": "Finance",
+        "status": "Enabled"
+      }
+    ],
+    "views": {
+      "exchange.mailbox.properties": {
+        "title": "Mailbox properties — ap@contoso.com",
+        "blocks": [
+          {
+            "type": "kv",
+            "rows": [
+              [
+                "Display name",
+                "Accounts Payable"
+              ],
+              [
+                "Primary SMTP",
+                "ap@contoso.com"
+              ],
+              [
+                "Recipient type",
+                "SharedMailbox"
+              ],
+              [
+                "Total item size",
+                "11.4 GB"
+              ],
+              [
+                "Quota",
+                "50 GB (unlicensed shared mailbox limit)"
+              ],
+              [
+                "Licence",
+                "None — not required below 50 GB"
+              ],
+              [
+                "Litigation hold",
+                "Not enabled"
+              ],
+              [
+                "Forwarding",
+                "None"
+              ],
+              [
+                "Archive",
+                "Not enabled"
+              ],
+              [
+                "Sign-in",
+                "Blocked (correct for a shared mailbox)"
+              ]
+            ]
+          },
+          {
+            "type": "note",
+            "text": "Mailbox is healthy and well within the unlicensed limit. Nothing here explains a client-side visibility problem."
+          }
+        ]
+      },
+      "exchange.mailbox.permissions": {
+        "title": "Mailbox permissions — ap@contoso.com",
+        "blocks": [
+          {
+            "type": "table",
+            "columns": [
+              "Trustee",
+              "Access rights",
+              "AutoMapping",
+              "Granted",
+              "Granted by"
+            ],
+            "rows": [
+              [
+                "marcus.bell@contoso.com",
+                "FullAccess",
+                "False",
+                "2026-07-20 09:41",
+                "servicedesk@contoso.com"
+              ],
+              [
+                "ade.salami@contoso.com",
+                "FullAccess",
+                "True",
+                "2026-06-11 14:22",
+                "servicedesk@contoso.com"
+              ],
+              [
+                "finance-managers@contoso.com",
+                "SendAs",
+                "n/a",
+                "2025-11-02 10:00",
+                "admin@contoso.com"
+              ]
+            ]
+          },
+          {
+            "type": "note",
+            "text": "Marcus has Full Access — which is why the mailbox opens on the web — but it was granted with AutoMapping set to False. Ade, whose mailbox appears automatically, was granted with AutoMapping True."
+          },
+          {
+            "type": "code",
+            "text": "Get-MailboxPermission -Identity ap@contoso.com |\n  Where-Object { $_.User -like '*marcus*' } |\n  Format-List User, AccessRights, IsInherited, Deny"
+          }
+        ]
+      },
+      "entra.audit_logs": {
+        "title": "Audit log — Exchange admin activity",
+        "blocks": [
+          {
+            "type": "table",
+            "columns": [
+              "Date",
+              "Cmdlet",
+              "Parameters",
+              "Run by",
+              "Result"
+            ],
+            "rows": [
+              [
+                "2026-07-20 09:41",
+                "Add-MailboxPermission",
+                "-Identity ap -User marcus.bell -AccessRights FullAccess -AutoMapping $false",
+                "servicedesk@contoso.com",
+                "Success"
+              ],
+              [
+                "2026-06-11 14:22",
+                "Add-MailboxPermission",
+                "-Identity ap -User ade.salami -AccessRights FullAccess",
+                "servicedesk@contoso.com",
+                "Success"
+              ]
+            ]
+          },
+          {
+            "type": "note",
+            "text": "The June grant omitted -AutoMapping, which defaults to $true. The July grant explicitly set it to $false."
+          }
+        ]
+      },
+      "client.outlook.connection_status": {
+        "title": "Outlook connection status — LAT-MB44",
+        "blocks": [
+          {
+            "type": "log",
+            "lines": [
+              "Profile: Outlook (marcus.bell@contoso.com)",
+              "Connection: Connected — Exchange Online (HTTPS)",
+              "Authentication: Modern authentication (OAuth 2.0)",
+              "Mailboxes in profile: marcus.bell@contoso.com (primary)",
+              "Auto-mapped mailboxes: none",
+              "Outlook process uptime: 5 days, 2 hours",
+              "Last full restart: 2026-07-17 08:02"
+            ]
+          },
+          {
+            "type": "note",
+            "text": "The client is healthy and connected. It simply has not been told to add a second mailbox — and it has not restarted since before the permission was granted."
+          }
+        ]
+      },
+      "sharepoint.onedrive.sync_status": {
+        "title": "OneDrive sync status — LAT-MB44",
+        "blocks": [
+          {
+            "type": "note",
+            "text": "Up to date. 0 errors, last sync 4 minutes ago. Unrelated to this ticket."
+          }
+        ]
+      }
+    },
+    "effects": {
+      "exchange.mailbox.add_permission": [
+        {
+          "when": {
+            "access": "FullAccess",
+            "automapping": "Enabled"
+          },
+          "message": "Full Access re-granted with auto-mapping enabled. The mailbox will be added the next time Outlook builds its profile — a full restart.",
+          "sets_flags": [
+            "automapping-enabled"
+          ],
+          "result": {
+            "title": "Grant mailbox access — completed",
+            "blocks": [
+              {
+                "type": "kv",
+                "rows": [
+                  [
+                    "Mailbox",
+                    "ap@contoso.com"
+                  ],
+                  [
+                    "Trustee",
+                    "marcus.bell@contoso.com"
+                  ],
+                  [
+                    "Access rights",
+                    "FullAccess"
+                  ],
+                  [
+                    "AutoMapping",
+                    "True"
+                  ],
+                  [
+                    "Result",
+                    "Success"
+                  ]
+                ]
+              },
+              {
+                "type": "code",
+                "text": "Remove-MailboxPermission -Identity ap@contoso.com -User marcus.bell@contoso.com -AccessRights FullAccess -Confirm:$false\nAdd-MailboxPermission -Identity ap@contoso.com -User marcus.bell@contoso.com -AccessRights FullAccess -AutoMapping $true"
+              },
+              {
+                "type": "note",
+                "text": "Auto-mapping is written to the mailbox's msExchDelegateListLink attribute and read when Outlook builds the profile. Marcus must fully exit Outlook — not just close the window — and reopen it. Allow a few minutes for the directory to propagate."
+              }
+            ]
+          },
+          "replace_views": {
+            "exchange.mailbox.permissions": {
+              "title": "Mailbox permissions — ap@contoso.com",
+              "blocks": [
+                {
+                  "type": "table",
+                  "columns": [
+                    "Trustee",
+                    "Access rights",
+                    "AutoMapping",
+                    "Granted",
+                    "Granted by"
+                  ],
+                  "rows": [
+                    [
+                      "marcus.bell@contoso.com",
+                      "FullAccess",
+                      "True",
+                      "2026-07-22 10:38",
+                      "you"
+                    ],
+                    [
+                      "ade.salami@contoso.com",
+                      "FullAccess",
+                      "True",
+                      "2026-06-11 14:22",
+                      "servicedesk@contoso.com"
+                    ],
+                    [
+                      "finance-managers@contoso.com",
+                      "SendAs",
+                      "n/a",
+                      "2025-11-02 10:00",
+                      "admin@contoso.com"
+                    ]
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "message": "Permission applied, but this is not the combination that resolves the ticket.",
+          "result": {
+            "title": "Grant mailbox access — completed",
+            "blocks": [
+              {
+                "type": "note",
+                "text": "The grant succeeded. Marcus already had Full Access, though — read-only access was never the problem, and adding Send As or leaving auto-mapping disabled changes nothing about whether the mailbox appears in his profile."
+              }
+            ]
+          }
+        }
+      ],
+      "client.rebuild_ost": {
+        "message": "Profile rebuilt. The shared mailbox is still absent — and Marcus now has an 18 GB re-sync running.",
+        "result": {
+          "title": "Rebuild OST / reset profile — completed",
+          "blocks": [
+            {
+              "type": "log",
+              "lines": [
+                "Outlook profile 'Outlook' removed",
+                "New profile created — autodiscover succeeded",
+                "Primary mailbox re-syncing: 18.2 GB estimated, ~3 hours remaining",
+                "Auto-mapped mailboxes discovered: none"
+              ]
+            },
+            {
+              "type": "note",
+              "text": "A fresh profile reads the same server-side attribute, and that attribute still says auto-mapping is off. The cost was three hours of re-sync on a working machine."
+            }
+          ]
+        }
+      },
+      "entra.user.assign_license": {
+        "message": "Licence assigned. The mailbox still does not appear.",
+        "result": {
+          "title": "Assign licence — completed",
+          "blocks": [
+            {
+              "type": "note",
+              "text": "Shared mailboxes under 50 GB do not require a licence, and licensing has no bearing on auto-mapping. This adds recurring cost to the tenant without touching the fault."
+            }
+          ]
+        }
+      }
+    }
+  }
+}

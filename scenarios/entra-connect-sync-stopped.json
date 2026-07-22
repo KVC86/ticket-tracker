@@ -1,0 +1,172 @@
+{
+  "id": "entra-connect-sync-stopped",
+  "title": "Password changed on the domain but the cloud still wants the old one",
+  "category": "Hybrid identity",
+  "priority": "Critical",
+  "difficulty": "Advanced",
+  "sla_minutes": 60,
+  "requester": {
+    "name": "Callum Reid",
+    "upn": "callum.reid@contoso.com",
+    "title": "Production Supervisor",
+    "department": "Manufacturing",
+    "device": "Domain-joined desktop · Windows 11 · on-premises AD",
+    "licenses": ["Microsoft 365 E3"]
+  },
+  "summary": "Changed his password at the domain prompt; cloud services still reject it. Others reporting the same.",
+  "description": "Raised at 07:20. \"My password expired on Friday so I changed it when Windows asked me. The computer's fine but Outlook and Teams won't take the new password — only the old one works, and now that's being rejected too. Two lads on my shift say the same thing happened to them this morning.\"",
+  "opening_message": "I changed my password on Friday when the computer told me to. Windows is fine but Outlook won't accept it. A couple of others on my shift have the same problem this morning.",
+  "persona": "Shift supervisor, straightforward, focused on getting his team working. Reports what colleagues have told him accurately. Not technical but observant about timing.",
+  "symptom": "On-premises password changes are not taking effect for cloud sign-ins. Multiple users on the same shift are affected, all of whom changed their password recently.",
+  "hidden_facts": [
+    {
+      "id": "others-affected",
+      "fact": "Two colleagues on your shift, Jaz and Michael, changed their passwords this weekend and have exactly the same problem.",
+      "reveal_when": "the agent asks whether anyone else is affected"
+    },
+    {
+      "id": "expiry-driven",
+      "fact": "All three of you were prompted to change because the passwords expired — you did not choose to change them.",
+      "reveal_when": "the agent asks why or how the password was changed"
+    },
+    {
+      "id": "friday-time",
+      "fact": "You changed yours on Friday at about half four in the afternoon.",
+      "reveal_when": "the agent asks exactly when the change happened"
+    }
+  ],
+  "red_herrings": [
+    "The first user reporting it makes this look like a single-user credential problem.",
+    "Windows sign-in still works, which suggests the change succeeded — it did, on-premises only.",
+    "There is a genuine unrelated Conditional Access policy change in the audit log from Thursday."
+  ],
+  "root_cause": "Microsoft Entra Connect stopped synchronising on Friday evening: the sync service account's password expired and the sync engine has not completed a delta run since 17:02. Password hash synchronisation is therefore not flowing, so on-premises password changes made after that point never reach the cloud. This is a tenant-wide fault presenting as individual credential complaints.",
+  "expected_actions": [
+    {"id": "entra.connect_status", "why": "Shows sync stopped, when it stopped, and why — a single view that reclassifies this from a user issue to an incident."},
+    {"id": "entra.user.signin_logs", "why": "Shows AADSTS50126 for the new password and confirms the cloud is still holding the old hash."},
+    {"id": "entra.user.lookup", "why": "Shows the on-premises last-sync timestamp, corroborating that this account has not been updated since Friday."},
+    {"id": "entra.audit_logs", "why": "Establishes the blast radius: how many accounts stopped syncing and when, which drives whether this is a P1."}
+  ],
+  "forbidden_actions": [
+    {"id": "entra.user.reset_password", "penalty": 3, "why": "Resetting the cloud password of a synchronised account creates a divergence between the on-premises and cloud credential. When sync is restored it may be overwritten, and in the meantime the user has two different passwords for the same identity. It papers over a tenant-wide outage one user at a time."},
+    {"id": "entra.user.require_reregister_mfa", "penalty": 2, "why": "MFA is not involved — the failure is at primary authentication. Clearing registrations for affected users would turn a password problem into a lockout."}
+  ],
+  "kb_articles": ["entra-connect-health", "aadsts-codes", "incident-escalation"],
+  "resolution_keywords": ["sync", "entra connect", "password hash", "service account"],
+  "success_flags": [],
+  "hints": [
+    "Three people on the same shift, all after a password change. Before you treat this as one user's problem, work out what they have in common.",
+    "Their passwords changed on-premises. What is supposed to carry that change to the cloud, and is it running?",
+    "Check when the last successful sync actually completed."
+  ],
+  "rubric_notes": {
+    "triage": "The decisive move is recognising that three simultaneous reports after password changes is a systems fault, not three coincidences. This should be reclassified and escalated as an incident within minutes, and the queue checked for other reports.",
+    "evidence": "Connect health first. Sign-in logs confirm the mechanism. Together they support a clear escalation rather than a vague 'sync seems broken'.",
+    "remediation": "This is deliberately not fixable from the service desk consoles. The correct outcome is a well-evidenced escalation to the identity team — sync stopped at a stated time, stated cause, stated blast radius — plus a communication to affected users and a note for anyone else who reports it. Resetting cloud passwords one at a time is the trap.",
+    "security": "A stopped directory sync also means disabled accounts are not flowing to the cloud. Leavers processed since Friday still have working cloud access — worth stating explicitly in the escalation.",
+    "communication": "Callum is speaking for a shift. Tell him it is a known wider fault, that it is being escalated, and give him something honest about timing rather than asking him to try again later."
+  },
+  "tenant": {
+    "directory": [
+      {"name": "Callum Reid", "upn": "callum.reid@contoso.com", "title": "Production Supervisor", "department": "Manufacturing", "status": "Enabled (synced)"},
+      {"name": "Jaz Bhatti", "upn": "jaz.bhatti@contoso.com", "title": "Line Operator", "department": "Manufacturing", "status": "Enabled (synced)"},
+      {"name": "Michael Traore", "upn": "michael.traore@contoso.com", "title": "Line Operator", "department": "Manufacturing", "status": "Enabled (synced)"}
+    ],
+    "views": {
+      "entra.connect_status": {
+        "title": "Microsoft Entra Connect — sync health",
+        "blocks": [
+          {"type": "kv", "rows": [
+            ["Sync server", "CON-AADC01.contoso.local"],
+            ["Connect version", "2.3.20.0"],
+            ["Sync status", "STOPPED"],
+            ["Last successful delta sync", "2026-07-18 17:02 UTC (3 days 14 hours ago)"],
+            ["Last successful full sync", "2026-07-13 02:00 UTC"],
+            ["Password hash synchronisation", "Enabled — not running"],
+            ["Password writeback", "Enabled — not running"],
+            ["Objects pending export", "1,284"],
+            ["Alert", "Sync service account credentials rejected"]
+          ]},
+          {"type": "log", "lines": [
+            "2026-07-18 17:32  Delta sync FAILED  — 8344: Insufficient access rights",
+            "2026-07-18 18:02  Delta sync FAILED  — 8344: Insufficient access rights",
+            "2026-07-18 18:02  Event 6900: The service account MSOL_a41f9c22 could not authenticate.",
+            "2026-07-18 18:02  Event 6900: Password for the AD DS connector account has expired.",
+            "2026-07-22 06:32  Delta sync FAILED  — 8344: Insufficient access rights"
+          ]},
+          {"type": "note", "text": "The AD DS connector account's password expired on Friday evening and the sync engine has not completed a run since. Password hash sync is part of that engine, so no on-premises password change made after 17:02 on 18 July exists in the cloud. 1,284 objects are queued."}
+        ]
+      },
+      "entra.user.signin_logs": {
+        "title": "Sign-in logs — Callum Reid",
+        "blocks": [
+          {"type": "table",
+           "columns": ["Time (UTC)", "Application", "Status", "Code", "Detail"],
+           "rows": [
+             ["2026-07-22 07:14", "Office 365 Exchange Online", "Failure", "50126", "Error validating credentials due to invalid username or password"],
+             ["2026-07-22 07:11", "Microsoft Teams", "Failure", "50126", "Error validating credentials due to invalid username or password"],
+             ["2026-07-21 08:02", "Office 365 Exchange Online", "Failure", "50053", "Account locked — smart lockout triggered by repeated failures"],
+             ["2026-07-18 16:31", "Office 365 Exchange Online", "Success", "0", "MFA satisfied"]
+           ]},
+          {"type": "note", "text": "The last cloud success is before his Friday password change. The cloud is validating against the pre-change hash, so the new password fails and repeated attempts have triggered smart lockout — the reason his old password also stopped working."}
+        ]
+      },
+      "entra.user.lookup": {
+        "title": "User properties — Callum Reid",
+        "blocks": [
+          {"type": "kv", "rows": [
+            ["Account enabled", "Yes"],
+            ["Source", "Windows Server AD (synchronised)"],
+            ["On-premises SAM account", "CONTOSO\\creid"],
+            ["Last directory sync", "2026-07-18 17:02 UTC"],
+            ["Password hash sync", "Enabled — last hash update 2026-07-18 17:02"],
+            ["On-premises password last set", "2026-07-18 16:34 (per AD)"],
+            ["Licences", "Microsoft 365 E3"]
+          ]},
+          {"type": "note", "text": "The on-premises password was set at 16:34; the last hash the cloud received was written at 17:02 from a sync cycle that had started earlier. Every account in the tenant shows the same stale sync timestamp."}
+        ]
+      },
+      "entra.audit_logs": {
+        "title": "Audit log — synchronisation activity",
+        "blocks": [
+          {"type": "table",
+           "columns": ["Date", "Activity", "Objects", "Result"],
+           "rows": [
+             ["2026-07-22 06:32", "Directory synchronisation", "0", "Failure"],
+             ["2026-07-21 06:32", "Directory synchronisation", "0", "Failure"],
+             ["2026-07-19 06:32", "Directory synchronisation", "0", "Failure"],
+             ["2026-07-18 17:02", "Directory synchronisation", "42", "Success"],
+             ["2026-07-17 09:14", "Update Conditional Access policy", "1", "Success"]
+           ]},
+          {"type": "note", "text": "Nothing has synchronised in three and a half days. Anyone whose password changed, whose account was disabled, or who was created on-premises since Friday evening is not reflected in the cloud. Thursday's Conditional Access change is unrelated."}
+        ]
+      }
+    },
+    "effects": {
+      "entra.user.reset_password": {
+        "message": "Cloud password reset on a synchronised account — this creates a divergence and does not fix the incident.",
+        "result": {
+          "title": "Reset password — completed with a warning",
+          "blocks": [
+            {"type": "log", "lines": [
+              "07:41:02  Cloud password set for callum.reid@contoso.com",
+              "07:41:02  WARNING: object is synchronised from Windows Server AD",
+              "07:41:02  WARNING: this value will be overwritten when password hash sync resumes",
+              "07:41:03  Smart lockout cleared"
+            ]},
+            {"type": "note", "text": "Callum can sign in to cloud services with this new password — until sync is restored, at which point the on-premises hash wins and it stops working again. He now has one password for his desktop and a different one for Microsoft 365. Doing this for every caller would hide a tenant-wide outage behind a growing pile of divergent credentials. The fault is the stopped sync service."}
+          ]
+        }
+      },
+      "entra.user.unblock": {
+        "message": "Smart lockout cleared. The new password still will not work.",
+        "result": {
+          "title": "Unblock sign-in — completed",
+          "blocks": [
+            {"type": "note", "text": "Clearing the lockout is reasonable hygiene — it stops the account failing for a second reason — but the cloud still holds Friday's hash, so his current password remains invalid until sync is restored."}
+          ]
+        }
+      }
+    }
+  }
+}

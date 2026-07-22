@@ -1,0 +1,443 @@
+{
+  "id": "sharepoint-access-denied",
+  "title": "Whole team locked out of a SharePoint library after a reorganisation",
+  "category": "SharePoint & OneDrive",
+  "priority": "High",
+  "difficulty": "Advanced",
+  "sla_minutes": 60,
+  "requester": {
+    "name": "Tomas Varga",
+    "upn": "tomas.varga@contoso.com",
+    "title": "Quality Lead",
+    "department": "Manufacturing",
+    "device": "Lenovo ThinkPad T14 · Windows 11 · Edge",
+    "licenses": [
+      "Microsoft 365 E3"
+    ]
+  },
+  "summary": "Eleven people can no longer open the Controlled Documents library. Site itself opens fine.",
+  "description": "Raised at 07:52. \"Nobody on my team can open Controlled Documents this morning. We get access denied. The site home page loads fine — it's just that library. We have an external audit on Friday and every procedure they'll ask for is in there. Someone was reorganising the site last week.\"",
+  "opening_message": "We're locked out of the Controlled Documents library. Eleven of us, same error, since first thing. The rest of the site works. We have auditors in on Friday.",
+  "persona": "Direct, slightly clipped, focused on the audit deadline. Gives good factual detail. Knows a colleague was 'tidying up folders' last week and will say so if asked about recent changes.",
+  "symptom": "Access denied on one document library. The parent site and every other library open normally for the same people.",
+  "hidden_facts": [
+    {
+      "id": "reorg",
+      "fact": "Your colleague Ana spent last Thursday reorganising the library — moving folders around and, she said, \"tidying up who could see what\".",
+      "reveal_when": "the agent asks about recent changes to the site or library, or who has been administering it"
+    },
+    {
+      "id": "who-works",
+      "fact": "Ana herself can still open the library perfectly well — she checked this morning.",
+      "reveal_when": "the agent asks whether anybody can still access it"
+    },
+    {
+      "id": "site-fine",
+      "fact": "Every other library on the same site works fine for the whole team.",
+      "reveal_when": "the agent asks about the scope, or whether other libraries are affected"
+    }
+  ],
+  "red_herrings": [
+    "Eleven users at once looks like a group or licensing problem; it is not.",
+    "There was a genuine unrelated Entra group membership change in the audit log on Monday.",
+    "The 'access denied' page invites a browser-and-cache troubleshooting rabbit hole."
+  ],
+  "root_cause": "While reorganising, Ana broke permission inheritance on the Controlled Documents library and re-granted access to individual named users instead of the Quality Team group. The eleven people who lost access were only ever members via that group. The site-level permissions are untouched, which is why everything else still works.",
+  "expected_actions": [
+    {
+      "id": "sharepoint.site.inheritance",
+      "why": "Shows inheritance broken at the library level and when — this is the single most diagnostic view for a scoped access-denied."
+    },
+    {
+      "id": "sharepoint.site.permissions",
+      "why": "Shows the unique permissions that replaced the inherited ones: individual users, no group."
+    },
+    {
+      "id": "entra.audit_logs",
+      "why": "Names who broke inheritance and when, which both confirms the cause and matters for the change record."
+    },
+    {
+      "id": "sharepoint.site.restore_inheritance",
+      "why": "Re-inheriting from the site restores the group grant and all eleven users at once.",
+      "params": {
+        "scope": "/sites/quality/Controlled Documents"
+      }
+    }
+  ],
+  "forbidden_actions": [
+    {
+      "id": "exchange.mailbox.add_permission",
+      "penalty": 1,
+      "why": "Wrong workload entirely. Nothing about a SharePoint library is fixed in Exchange."
+    },
+    {
+      "id": "entra.user.assign_license",
+      "penalty": 2,
+      "why": "All eleven users are already licensed and can open the rest of the site. Adding licences spends money and treats a permissions fault as an entitlement fault."
+    }
+  ],
+  "kb_articles": [
+    "sharepoint-permission-inheritance",
+    "least-privilege-sharing"
+  ],
+  "resolution_keywords": [
+    "inheritance",
+    "permissions",
+    "library",
+    "group"
+  ],
+  "success_flags": [
+    "inheritance-restored"
+  ],
+  "hints": [
+    "One library fails and the rest of the site is fine. What can differ between a library and its parent site?",
+    "Ask who can still get in, and what they have in common. Then compare that against how everyone else was granted access.",
+    "Look at whether that library still inherits its permissions from the site."
+  ],
+  "rubric_notes": {
+    "triage": "Eleven users, one library, same site otherwise healthy — a scoped blast radius that points at object-level permissions, not identity or licensing.",
+    "evidence": "Check inheritance before anything else, then read what the unique permissions actually contain. The audit log turns 'someone changed it' into a named change.",
+    "remediation": "Restoring inheritance is the correct fix because it re-establishes the group-based grant rather than adding eleven individual exceptions. Adding eleven direct grants would 'work' and leave a permissions mess that the next reorganisation repeats.",
+    "security": "Do not solve an access-denied by granting broader access than was there before. Restore what was intended; do not add Everyone or site-collection admin to make the symptom go away.",
+    "communication": "There is an audit on Friday. Confirm restoration with an affected user, not just with the console, and let Tomas know the library is back and why it happened."
+  },
+  "tenant": {
+    "directory": [
+      {
+        "name": "Tomas Varga",
+        "upn": "tomas.varga@contoso.com",
+        "title": "Quality Lead",
+        "department": "Manufacturing",
+        "status": "Enabled"
+      },
+      {
+        "name": "Ana Petrescu",
+        "upn": "ana.petrescu@contoso.com",
+        "title": "Quality Systems Coordinator",
+        "department": "Manufacturing",
+        "status": "Enabled"
+      },
+      {
+        "name": "Quality Team",
+        "upn": "quality-team@contoso.com",
+        "title": "Microsoft 365 group (12 members)",
+        "department": "Manufacturing",
+        "status": "Active"
+      }
+    ],
+    "views": {
+      "sharepoint.site.inheritance": {
+        "title": "Permission inheritance — /sites/quality",
+        "blocks": [
+          {
+            "type": "table",
+            "columns": [
+              "Scope",
+              "Inherits from parent",
+              "Broken on",
+              "Broken by"
+            ],
+            "rows": [
+              [
+                "/sites/quality (site)",
+                "n/a — root",
+                "—",
+                "—"
+              ],
+              [
+                "/sites/quality/Shared Documents",
+                "Yes",
+                "—",
+                "—"
+              ],
+              [
+                "/sites/quality/Controlled Documents",
+                "No",
+                "2026-07-16 15:41",
+                "ana.petrescu@contoso.com"
+              ],
+              [
+                "/sites/quality/Audit Evidence",
+                "Yes",
+                "—",
+                "—"
+              ],
+              [
+                "/sites/quality/Lists/Deviations",
+                "Yes",
+                "—",
+                "—"
+              ]
+            ]
+          },
+          {
+            "type": "note",
+            "text": "Exactly one object on this site has unique permissions, and it is the one nobody can open. Inheritance was broken last Thursday afternoon."
+          }
+        ]
+      },
+      "sharepoint.site.permissions": {
+        "title": "Permissions — /sites/quality/Controlled Documents (unique)",
+        "blocks": [
+          {
+            "type": "table",
+            "columns": [
+              "Principal",
+              "Type",
+              "Permission level",
+              "Source"
+            ],
+            "rows": [
+              [
+                "ana.petrescu@contoso.com",
+                "User",
+                "Full Control",
+                "Direct grant"
+              ],
+              [
+                "marco.diaz@contoso.com",
+                "User",
+                "Edit",
+                "Direct grant"
+              ],
+              [
+                "Quality Site Owners",
+                "SharePoint group",
+                "Full Control",
+                "Direct grant"
+              ]
+            ]
+          },
+          {
+            "type": "note",
+            "text": "The Quality Team Microsoft 365 group does not appear. At site level it holds Edit — which is how the eleven affected people had access, and why they lost it the moment inheritance broke."
+          },
+          {
+            "type": "table",
+            "columns": [
+              "Principal",
+              "Type",
+              "Permission level",
+              "Scope"
+            ],
+            "rows": [
+              [
+                "Quality Team",
+                "M365 group",
+                "Edit",
+                "/sites/quality (site level)"
+              ],
+              [
+                "Quality Site Owners",
+                "SharePoint group",
+                "Full Control",
+                "/sites/quality (site level)"
+              ],
+              [
+                "Everyone except external users",
+                "Claim",
+                "Read",
+                "Not granted anywhere"
+              ]
+            ]
+          }
+        ]
+      },
+      "entra.audit_logs": {
+        "title": "Audit log — SharePoint activity on /sites/quality",
+        "blocks": [
+          {
+            "type": "table",
+            "columns": [
+              "Date",
+              "Activity",
+              "Target",
+              "Actor",
+              "Result"
+            ],
+            "rows": [
+              [
+                "2026-07-16 15:41",
+                "Broke permission inheritance",
+                "Controlled Documents",
+                "ana.petrescu@contoso.com",
+                "Success"
+              ],
+              [
+                "2026-07-16 15:42",
+                "Added permission level (Full Control)",
+                "Controlled Documents / ana.petrescu",
+                "ana.petrescu@contoso.com",
+                "Success"
+              ],
+              [
+                "2026-07-16 15:44",
+                "Added permission level (Edit)",
+                "Controlled Documents / marco.diaz",
+                "ana.petrescu@contoso.com",
+                "Success"
+              ],
+              [
+                "2026-07-16 16:03",
+                "Moved folder",
+                "Controlled Documents/SOPs",
+                "ana.petrescu@contoso.com",
+                "Success"
+              ],
+              [
+                "2026-07-20 09:11",
+                "Added member to group",
+                "Quality Team / j.olsen",
+                "admin@contoso.com",
+                "Success"
+              ]
+            ]
+          },
+          {
+            "type": "note",
+            "text": "Inheritance was broken and replaced with two individual grants, and the group was never re-added. Monday's group membership change is unrelated."
+          }
+        ]
+      },
+      "sharepoint.onedrive.sync_status": {
+        "title": "Sync clients reporting on /sites/quality/Controlled Documents",
+        "blocks": [
+          {
+            "type": "log",
+            "lines": [
+              "TOMAS-T14   Error 0x8004def0 — you no longer have permission to access this location",
+              "PC-QUAL-03  Error 0x8004def0 — you no longer have permission to access this location",
+              "PC-QUAL-07  Error 0x8004def0 — you no longer have permission to access this location",
+              "ANA-T14     Healthy — up to date"
+            ]
+          },
+          {
+            "type": "note",
+            "text": "Every failing client reports a permission error, not a network or corruption error. Ana's client, which has a direct grant, is fine."
+          }
+        ]
+      }
+    },
+    "effects": {
+      "sharepoint.site.restore_inheritance": [
+        {
+          "when": {
+            "scope": "/sites/quality/Controlled Documents"
+          },
+          "message": "Inheritance restored. The library now inherits the site permissions again, which returns the Quality Team group grant.",
+          "sets_flags": [
+            "inheritance-restored"
+          ],
+          "result": {
+            "title": "Restore inheritance — completed",
+            "blocks": [
+              {
+                "type": "kv",
+                "rows": [
+                  [
+                    "Scope",
+                    "/sites/quality/Controlled Documents"
+                  ],
+                  [
+                    "Unique permissions",
+                    "Removed"
+                  ],
+                  [
+                    "Now inherits from",
+                    "/sites/quality"
+                  ],
+                  [
+                    "Effective grants",
+                    "Quality Team (Edit), Quality Site Owners (Full Control)"
+                  ],
+                  [
+                    "Users restored",
+                    "11"
+                  ],
+                  [
+                    "Result",
+                    "Success"
+                  ]
+                ]
+              },
+              {
+                "type": "note",
+                "text": "Ana and Marco keep access through the group and the owners group, so nobody loses anything. Ask Tomas to confirm from his own machine before you close — the console saying 'success' is not the same as a user being able to open a document."
+              }
+            ]
+          },
+          "replace_views": {
+            "sharepoint.site.inheritance": {
+              "title": "Permission inheritance — /sites/quality",
+              "blocks": [
+                {
+                  "type": "table",
+                  "columns": [
+                    "Scope",
+                    "Inherits from parent",
+                    "Broken on",
+                    "Broken by"
+                  ],
+                  "rows": [
+                    [
+                      "/sites/quality (site)",
+                      "n/a — root",
+                      "—",
+                      "—"
+                    ],
+                    [
+                      "/sites/quality/Shared Documents",
+                      "Yes",
+                      "—",
+                      "—"
+                    ],
+                    [
+                      "/sites/quality/Controlled Documents",
+                      "Yes",
+                      "—",
+                      "—"
+                    ],
+                    [
+                      "/sites/quality/Audit Evidence",
+                      "Yes",
+                      "—",
+                      "—"
+                    ]
+                  ]
+                },
+                {
+                  "type": "note",
+                  "text": "No object on this site has unique permissions."
+                }
+              ]
+            }
+          }
+        },
+        {
+          "message": "Nothing changed — that scope either does not exist or already inherits.",
+          "result": {
+            "title": "Restore inheritance",
+            "blocks": [
+              {
+                "type": "note",
+                "text": "Check the inheritance view for the exact scope that has unique permissions, and use that path."
+              }
+            ]
+          }
+        }
+      ],
+      "entra.user.assign_license": {
+        "message": "Licence assigned. Access is unchanged.",
+        "result": {
+          "title": "Assign licence — completed",
+          "blocks": [
+            {
+              "type": "note",
+              "text": "These users were already licensed and could already open the rest of the site. Licensing was never the constraint; an object-level permission was."
+            }
+          ]
+        }
+      }
+    }
+  }
+}

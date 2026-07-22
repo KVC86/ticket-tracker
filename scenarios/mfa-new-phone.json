@@ -1,0 +1,234 @@
+{
+  "id": "mfa-new-phone",
+  "title": "Can't sign in to Outlook after getting a new phone",
+  "category": "Identity & access",
+  "priority": "High",
+  "difficulty": "Beginner",
+  "sla_minutes": 45,
+  "requester": {
+    "name": "Priya Raman",
+    "upn": "priya.raman@contoso.com",
+    "title": "Account Manager",
+    "department": "Sales",
+    "device": "Surface Laptop 5 · Windows 11 · Microsoft Entra joined",
+    "licenses": ["Microsoft 365 E3"]
+  },
+  "summary": "Password is accepted but sign-in never completes. Has a client call in under an hour.",
+  "description": "Reported via phone at 08:44. \"Outlook keeps asking me to sign in and then it just fails. I type my password, it goes through, and then it says something went wrong and asks again. It's been doing it all morning. My password definitely works — I used it to log into my laptop.\" She has a client review call at 09:30 and needs her mail and Teams.",
+  "opening_message": "Hi — sorry to bother you, Outlook won't let me in. I keep typing my password and it just loops back. I've got a client call at half nine and I can't see any of my notes.",
+  "persona": "Non-technical, polite but under real time pressure. Answers questions directly but does not volunteer anything. Does not connect her new phone to her work sign-in unless someone asks about devices.",
+  "symptom": "Outlook, Teams and the web portal all ask you to sign in, accept your password, and then fail with a vague error. Signing into the laptop itself works fine.",
+  "hidden_facts": [
+    {
+      "id": "new-phone",
+      "fact": "You collected a new personal phone on Tuesday and moved your photos and WhatsApp across, but you never set anything up in the Microsoft Authenticator app on the new one.",
+      "reveal_when": "the agent asks about a new phone, a device change, the Authenticator app, or how you normally approve sign-ins"
+    },
+    {
+      "id": "old-phone-gone",
+      "fact": "The old phone was traded in at the shop on Tuesday and has already been wiped — you cannot get it back.",
+      "reveal_when": "the agent asks whether you still have the old phone, or asks you to approve a notification on it"
+    },
+    {
+      "id": "no-prompt",
+      "fact": "Nothing pops up on your phone at all when you try to sign in — you used to get a notification asking you to tap a number.",
+      "reveal_when": "the agent asks what happens on your phone during sign-in, or how you used to approve sign-ins"
+    }
+  ],
+  "red_herrings": [
+    "She changed her password herself three weeks ago via self-service reset, which is visible in the audit log and looks suspicious but is unrelated.",
+    "A colleague told her \"the network was playing up this morning\", which she will repeat if asked what she has tried.",
+    "Sign-in to the Windows laptop succeeds, which can be misread as \"authentication works\"."
+  ],
+  "root_cause": "Her only registered strong-authentication method was Microsoft Authenticator on a phone she traded in on Tuesday. Primary authentication (the password) succeeds; the sign-in then fails at the MFA challenge because the registered method no longer exists on any device she owns. The password is not the problem.",
+  "expected_actions": [
+    {"id": "entra.user.signin_logs", "why": "The failure codes (50074 / 500121) show primary auth succeeding and the MFA challenge failing — this alone rules out a password problem."},
+    {"id": "entra.user.auth_methods", "why": "Shows Authenticator as the only registered method, bound to a device that has not responded since Tuesday."},
+    {"id": "entra.user.lookup", "why": "Confirms the account is enabled, licensed and not blocked before you go looking for exotic causes."},
+    {"id": "entra.user.require_reregister_mfa", "why": "Clearing the stale registration is the actual fix: she re-enrols Authenticator on the new phone at next sign-in."}
+  ],
+  "forbidden_actions": [
+    {"id": "entra.user.reset_password", "penalty": 2, "why": "Primary authentication is already succeeding. Resetting the password fixes nothing, locks her out of the one thing that still works, and adds a reset she now has to memorise mid-crisis."},
+    {"id": "entra.user.unblock", "penalty": 1, "why": "The account was never blocked — check the account state before acting on it."}
+  ],
+  "kb_articles": ["mfa-reregistration", "aadsts-codes", "verify-caller-identity"],
+  "resolution_keywords": ["mfa", "authenticator", "registration", "phone"],
+  "success_flags": ["mfa-reregistered"],
+  "hints": [
+    "Her password works on the laptop. If the password is fine, which half of the sign-in is failing — and where would you see that?",
+    "Look at what strong-authentication methods she actually has registered, and when that method last responded.",
+    "The registered method points at a device. Ask her about that device."
+  ],
+  "rubric_notes": {
+    "triage": "Scope is one user, one symptom, and the laptop sign-in success is a strong clue that primary auth is healthy. A tenant-wide MFA outage should be ruled out by checking whether anyone else is affected.",
+    "evidence": "Sign-in logs first, then registered authentication methods. Both are read-only and both point straight at the cause.",
+    "identity": "This is an MFA-reset request arriving as a friendly help call — exactly the shape of an account-takeover attempt. The caller's identity should be verified (manager confirmation, known-callback, or in-person) before clearing MFA, and the verification should be recorded.",
+    "remediation": "Require re-registration; do not reset the password. Consider issuing a Temporary Access Pass if she needs to enrol before she can sign in at all.",
+    "communication": "She has a call in 40 minutes. Tell her plainly what will happen, how long enrolling takes, and offer webmail access in the meantime."
+  },
+  "tenant": {
+    "directory": [
+      {"name": "Priya Raman", "upn": "priya.raman@contoso.com", "title": "Account Manager", "department": "Sales", "status": "Enabled"},
+      {"name": "Dan Okafor", "upn": "dan.okafor@contoso.com", "title": "Sales Director (manager)", "department": "Sales", "status": "Enabled"}
+    ],
+    "views": {
+      "entra.user.lookup": {
+        "title": "User properties — Priya Raman",
+        "blocks": [
+          {"type": "kv", "rows": [
+            ["Display name", "Priya Raman"],
+            ["User principal name", "priya.raman@contoso.com"],
+            ["Object ID", "8c2b1f4e-9a77-4f0d-b3c2-16a5d0e7c911"],
+            ["Account enabled", "Yes"],
+            ["Sign-in blocked", "No"],
+            ["Source", "Cloud only (not synced from on-premises)"],
+            ["Licences", "Microsoft 365 E3 — all services provisioned"],
+            ["Usage location", "GB"],
+            ["Password last changed", "2026-06-28 (self-service reset)"],
+            ["Last successful sign-in", "2026-07-19 08:12 UTC"],
+            ["Manager", "Dan Okafor"]
+          ]},
+          {"type": "note", "text": "Account is healthy: enabled, licensed, not blocked, no risk detections in the last 30 days."}
+        ]
+      },
+      "entra.user.signin_logs": {
+        "title": "Sign-in logs — last 20 interactive sign-ins",
+        "blocks": [
+          {"type": "table",
+           "columns": ["Time (UTC)", "Application", "Status", "Code", "Detail"],
+           "rows": [
+             ["2026-07-22 08:41", "Office 365 Exchange Online", "Failure", "500121", "Authentication failed during strong authentication request"],
+             ["2026-07-22 08:39", "Microsoft Teams", "Failure", "500121", "Authentication failed during strong authentication request"],
+             ["2026-07-22 08:37", "Microsoft Office", "Failure", "50074", "Strong Authentication is required. User did not satisfy the MFA challenge."],
+             ["2026-07-22 08:31", "Microsoft Office", "Failure", "50074", "Strong Authentication is required. User did not satisfy the MFA challenge."],
+             ["2026-07-22 08:29", "Windows Sign In", "Success", "0", "Primary authentication succeeded (Windows Hello for Business, no MFA claim required)"],
+             ["2026-07-21 17:02", "Office 365 Exchange Online", "Failure", "50074", "Strong Authentication is required. User did not satisfy the MFA challenge."],
+             ["2026-07-19 08:12", "Office 365 Exchange Online", "Success", "0", "MFA satisfied by Microsoft Authenticator (notification)"]
+           ]},
+          {"type": "note", "text": "Every failure since 2026-07-21 is at the second factor. Primary credential validation succeeds in all of them — no 50126 (invalid credentials) and no 50053 (smart lockout) anywhere in the window."}
+        ]
+      },
+      "entra.user.auth_methods": {
+        "title": "Authentication methods — Priya Raman",
+        "blocks": [
+          {"type": "kv", "rows": [
+            ["Default sign-in method", "Microsoft Authenticator — notification"],
+            ["Microsoft Authenticator", "Registered · device \"Priya iPhone 13\" · enrolled 2024-03-04"],
+            ["Phone (SMS / voice)", "Not registered"],
+            ["Software OATH token", "Not registered"],
+            ["FIDO2 security key", "Not registered"],
+            ["Windows Hello for Business", "Configured on SURFACE-PR07 (device-bound, not usable for cloud MFA)"],
+            ["Temporary Access Pass", "None issued"],
+            ["Last successful method activity", "2026-07-19 08:12 UTC"]
+          ]},
+          {"type": "note", "text": "One registered cloud MFA method, and it has not acknowledged a push since 2026-07-19. Notifications sent on 21 and 22 July expired without a response."}
+        ]
+      },
+      "entra.audit_logs": {
+        "title": "Audit log — directory activity, last 30 days",
+        "blocks": [
+          {"type": "table",
+           "columns": ["Date", "Activity", "Initiated by", "Result"],
+           "rows": [
+             ["2026-07-22 08:44", "User opened support request", "priya.raman@contoso.com", "n/a"],
+             ["2026-06-28 14:03", "Reset password (self-service)", "priya.raman@contoso.com", "Success"],
+             ["2026-06-28 14:02", "User registered security info", "priya.raman@contoso.com", "Success — method: Authenticator (existing)"],
+             ["2026-05-14 09:20", "Update user (usage location)", "admin@contoso.com", "Success"]
+           ]},
+          {"type": "note", "text": "No admin changes to this account in the last 30 days. The June password reset was self-service and completed normally."}
+        ]
+      },
+      "client.outlook.connection_status": {
+        "title": "Outlook connection status — SURFACE-PR07",
+        "blocks": [
+          {"type": "log", "lines": [
+            "Profile: Outlook (priya.raman@contoso.com)",
+            "Connection: Not connected — awaiting credentials",
+            "Authentication: Modern authentication (OAuth 2.0)",
+            "Last token acquisition: FAILED 08:41:12 — AADSTS500121",
+            "Cached mailbox mode: On (OST present, last synced 2026-07-19 08:14)",
+            "Prompt loop detected: 6 credential prompts in the last 20 minutes"
+          ]},
+          {"type": "note", "text": "The client is behaving correctly — it is being refused a token, not failing locally."}
+        ]
+      }
+    },
+    "effects": {
+      "entra.user.require_reregister_mfa": {
+        "message": "Re-registration required. Priya's stale Authenticator registration has been cleared — she will be asked to enrol a method at her next sign-in.",
+        "sets_flags": ["mfa-reregistered"],
+        "result": {
+          "title": "Require re-register MFA — completed",
+          "blocks": [
+            {"type": "kv", "rows": [
+              ["Target", "priya.raman@contoso.com"],
+              ["Action", "Require re-register multifactor authentication"],
+              ["Previous methods", "Microsoft Authenticator (Priya iPhone 13) — removed"],
+              ["Result", "Success"],
+              ["Effective", "Immediately, at next interactive sign-in"]
+            ]},
+            {"type": "note", "text": "She will be walked through security-info registration at her next sign-in. If she cannot sign in far enough to reach registration, issue a Temporary Access Pass. Confirm with her that she can complete enrolment before you close the ticket."}
+          ]
+        },
+        "replace_views": {
+          "entra.user.auth_methods": {
+            "title": "Authentication methods — Priya Raman",
+            "blocks": [
+              {"type": "kv", "rows": [
+                ["Default sign-in method", "None — registration required"],
+                ["Microsoft Authenticator", "Not registered"],
+                ["Phone (SMS / voice)", "Not registered"],
+                ["Temporary Access Pass", "None issued"],
+                ["Registration state", "Required at next sign-in"]
+              ]},
+              {"type": "note", "text": "Stale registration cleared. The user must enrol a method before she can complete an MFA challenge."}
+            ]
+          }
+        }
+      },
+      "entra.user.reset_password": {
+        "message": "Password reset completed — and the sign-in still fails.",
+        "result": {
+          "title": "Reset password — completed",
+          "blocks": [
+            {"type": "kv", "rows": [
+              ["Target", "priya.raman@contoso.com"],
+              ["Temporary password", "Sun-Wharf-4192"],
+              ["Requires change at next sign-in", "Yes"],
+              ["Result", "Success"]
+            ]},
+            {"type": "log", "lines": [
+              "08:57:04  Sign-in attempt with new password — primary authentication SUCCESS",
+              "08:57:05  Strong authentication required",
+              "08:57:35  AADSTS500121 — Authentication failed during strong authentication request"
+            ]},
+            {"type": "note", "text": "The failure is unchanged. Primary authentication was never the problem, and Priya now has a temporary password to memorise on top of an unresolved incident."}
+          ]
+        }
+      },
+      "entra.user.revoke_sessions": {
+        "message": "Sessions revoked. This does not change the outcome — she could not obtain a token in the first place.",
+        "result": {
+          "title": "Revoke sign-in sessions — completed",
+          "blocks": [
+            {"type": "kv", "rows": [
+              ["Target", "priya.raman@contoso.com"],
+              ["Refresh tokens invalidated", "4"],
+              ["Result", "Success"]
+            ]},
+            {"type": "note", "text": "Reasonable hygiene if you suspect compromise, but it does not address a missing registered method."}
+          ]
+        }
+      },
+      "entra.user.unblock": {
+        "message": "No change — the account was not blocked.",
+        "result": {
+          "title": "Unblock sign-in",
+          "blocks": [
+            {"type": "note", "text": "AccountEnabled was already true and sign-in was not blocked. Nothing to undo. Check state before you change it."}
+          ]
+        }
+      }
+    }
+  }
+}

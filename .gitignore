@@ -1,4 +1,5 @@
 # Runtime SQLite database (created automatically on first run)
+simulator.db
 tickets.db
 *.sqlite
 *.sqlite3

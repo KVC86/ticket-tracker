@@ -1,13 +1,14 @@
-# Repair Ticket Station
+# M365 ServiceDesk Simulator
 
-A simple ticket tracking system to **record, track, and manage daily computer
-repair, troubleshooting, maintenance, and PC-building projects** from start to
-completion. The UI follows the boxed, black-on-white "Employee Station" template
-(underlined section headers, live clock, dashed status banner, bordered stat grid).
+An interactive Microsoft 365 service-desk training environment — a flight
+simulator for the helpdesk. Learners work a queue of realistic incidents:
+interview the requester, pull evidence from simulated Entra ID, Exchange, Teams,
+SharePoint and Intune consoles, consult the knowledge base, then commit to a
+diagnosis and a fix. Every action is recorded, and the attempt is assessed
+against how Microsoft 365 support is actually practised.
 
-Built with **Python's standard library only** — `http.server` for the web layer
-and `sqlite3` for storage. **No installs, no external packages, no separate
-database server.** Runs on the Python 3 you already have.
+It is **not** a ticket tracker. There is nothing to administer; the tickets are
+the exercise.
 
 ## Run it
 
@@ -17,16 +18,107 @@ python app.py            # http://127.0.0.1:8000
 python app.py 9000       # use a different port
 ```
 
-Then open <http://127.0.0.1:8000/> in your browser. Press `Ctrl+C` to stop.
+Then open <http://127.0.0.1:8000/>. Press `Ctrl+C` to stop. The SQLite database
+`simulator.db` is created automatically on first run.
 
-The SQLite database file `tickets.db` is created automatically next to `app.py`
-on first run — nothing to set up.
+Optional, for the AI features:
+
+```bash
+pip install -r requirements.txt
+export ANTHROPIC_API_KEY=sk-ant-...       # PowerShell: $env:ANTHROPIC_API_KEY="..."
+```
+
+## What a learner does
+
+1. **Picks a ticket** from the queue — twelve scenarios across identity, mail
+   flow, licensing, collaboration, device policy and security, graded Beginner
+   to Advanced.
+2. **Interviews the requester** in chat. The requester is played by Claude with a
+   set of hidden facts and explicit disclosure rules: they answer what is asked
+   and volunteer nothing. Vague questions get vague answers.
+3. **Investigates** in the simulated admin centres — user properties, sign-in
+   logs with real AADSTS codes, authentication methods, message trace,
+   quarantine, permission inheritance, device compliance, Conditional Access
+   What-If, and more. Read-only actions are free; anything that changes the
+   tenant is marked and logged.
+4. **Reads the knowledge base** — 22 SOP-style articles covering the same ground
+   a real M365 runbook would.
+5. **Submits** a diagnosis, root cause, resolution steps and a reply to the
+   requester.
+6. **Gets assessed** across six dimensions, with the audit trail weighed
+   alongside the write-up.
+
+## How assessment works
+
+Two scorers, deliberately:
+
+- **The rubric** (`sim/grading.py`) scores what is measurable without judgement:
+  which diagnostic actions were performed, whether the tenant actually ended up
+  fixed, whether anything forbidden was done, whether production was changed
+  before evidence was gathered, whether the written answer names the root cause.
+  This always runs.
+- **The reviewer** (`sim/ai.py`) is Claude, prompted as a principal M365 support
+  engineer and given the scenario's ground truth — root cause, expected actions,
+  red herrings — so its feedback is grounded rather than invented. It reads the
+  action log as the source of truth about what happened and the write-up as the
+  learner's reasoning, and it says so when the two disagree.
+
+The final score is the average of the two per dimension. Neither alone is right:
+the rubric knows what was clicked but not whether the reasoning held; the model
+reads the reasoning but should not be the sole authority on what was done.
+
+| Dimension | Weight |
+|---|---|
+| Investigation & triage | 20% |
+| Root cause accuracy | 25% |
+| Remediation | 25% |
+| Safety & least privilege | 15% |
+| Documentation | 8% |
+| Customer communication | 7% |
+
+Hints cost 3 points each, capped at 12.
+
+**Without an API key the simulator still works end to end.** Assessment runs on
+the rubric alone, hints fall back to scenario-authored ones, and the requester
+chat is disabled with an explanation. The same fallback covers API errors and
+rate limits — a broken key never produces a broken app.
+
+## Adding a scenario
+
+A scenario is one JSON file in `scenarios/`. No code changes.
+
+It carries both what the learner sees and the ground truth they are graded
+against: the ticket, the requester, `hidden_facts` (with the question that
+unlocks each), `red_herrings`, `root_cause`, `expected_actions`,
+`forbidden_actions`, and a `tenant` block. The tenant block supplies `views`
+(what each console action returns) and `effects` (what the mutating ones change).
+Actions a scenario says nothing about return a plausible, unhelpful result — so
+chasing the wrong console costs time rather than breaking the illusion.
+
+`sim/scenarios.py` validates strictly at startup, so a malformed file fails on
+launch with a useful message rather than halfway through someone's attempt.
+Knowledge base articles are Markdown with a small frontmatter block in `kb/`.
+
+## Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `TICKET_HOST` | `127.0.0.1` | Bind address. `0.0.0.0` serves the local network |
+| `ANTHROPIC_API_KEY` | — | Enables assessment coaching, requester chat and hints |
+| `SIM_MODEL` | `claude-opus-4-8` | Assessment and roleplay model |
+| `SIM_ACCESS_CODE` | — | Shared code required to start. **Set this on anything internet-facing** |
+| `SIM_MAX_AI_CALLS_PER_ATTEMPT` | `40` | Per-attempt spend guard |
+| `SIM_MAX_AI_CALLS_PER_IP_DAY` | `300` | Per-address daily spend guard |
+| `TICKET_ADMIN_PASSWORD` | `admin` | Instructor password |
+
+> **If you deploy this publicly with an API key set, set `SIM_ACCESS_CODE` too.**
+> Otherwise anyone who finds the URL spends your API credit. The startup banner
+> warns when a key is present and no code is set.
 
 ## Open it from other devices on your network
 
 By default the server binds `127.0.0.1`, so only this machine can reach it. Set
-`TICKET_HOST=0.0.0.0` to serve every device on your local network — phones and
-laptops alike, Wi-Fi or Ethernet:
+`TICKET_HOST=0.0.0.0` to serve every device on your local network:
 
 ```powershell
 $env:TICKET_HOST="0.0.0.0"; python app.py     # PowerShell
@@ -36,63 +128,79 @@ TICKET_HOST=0.0.0.0 python app.py             # macOS/Linux
 set TICKET_HOST=0.0.0.0 && python app.py      # Windows cmd
 ```
 
-Startup then prints the URLs to type on the other device:
-
-```
-Repair Ticket Station running at http://127.0.0.1:8000/
-On this network, other devices can open:
-  http://192.168.1.12:8000/
-Traffic is unencrypted HTTP — trusted networks only.
-```
-
-The first address listed is the routable one; extra entries are usually virtual
-adapters (Docker, WSL, Hyper-V) that other devices can't use. Note the address
-can change when your machine reconnects, unless the router has a DHCP
-reservation for it.
+Startup then prints the URLs to type on the other device. The first address
+listed is the routable one; extra entries are usually virtual adapters (Docker,
+WSL, Hyper-V) that other devices can't use.
 
 If a device can't connect, it's almost always the network rather than the app:
 
 - **Windows Firewall** blocks the port by default. Allow it once, from an
-  administrator PowerShell, and confirm the network in use is set to *Private*:
+  administrator PowerShell, and confirm the network is set to *Private*:
   ```powershell
-  New-NetFirewallRule -DisplayName "Ticket Tracker LAN" -Direction Inbound `
+  New-NetFirewallRule -DisplayName "M365 Simulator LAN" -Direction Inbound `
     -Protocol TCP -LocalPort 8000 -Profile Private -Action Allow
   ```
 - **Guest Wi-Fi** often isolates clients from each other — use the main SSID.
 - **Mesh systems and extenders** may put the device on a different subnet.
 
-> **Security:** LAN mode is plain HTTP, so the admin password crosses the
-> network unencrypted, and anyone who can reach the port can read every ticket.
-> Use it on networks you trust. For access over the internet, put it behind a
-> reverse proxy with TLS and leave the default `127.0.0.1` binding in place.
+> **Security:** LAN mode is plain HTTP. Use it on networks you trust. For access
+> over the internet, put it behind a reverse proxy with TLS and leave the default
+> `127.0.0.1` binding in place.
 
-## Features
-- **Dashboard** with a live Current Time card, a Ticket Control Panel, project
-  statistics, and a filterable ticket log
-- Full lifecycle: create, view, edit, delete tickets (CRUD)
-- Auto-generated ticket numbers (`TKT-0001`, `TKT-0002`, …)
-- Search + filter by status and category; one-click quick filters
-- Priority/status badges and inline quick status updates
-- Fields: client, contact, device, category, priority, status, description,
-  diagnosis, resolution, and cost
+## Deploying
 
-## Workflow
-Each job moves through **Open → In Progress → (Awaiting Parts) → Completed**
-(with **Cancelled** available). Log a ticket when a device arrives, record your
-diagnosis and the work done, then mark it Completed when the client picks it up.
+The app is served behind nginx by the systemd unit `ticket-tracker`. Three
+things change from the previous version:
+
+1. **The database file is new.** The old `tickets.db` is unused — rename it
+   rather than deleting it, and let `simulator.db` be created on first start.
+2. **`ExecStart` needs the virtualenv Python** if you want the AI features:
+   ```ini
+   ExecStart=/home/project/ticket-tracker/.venv/bin/python app.py 8001
+   Environment=ANTHROPIC_API_KEY=sk-ant-...
+   Environment=SIM_ACCESS_CODE=...
+   ```
+   Without the venv, `/usr/bin/python3 app.py 8001` still works — the simulator
+   just runs in rubric mode.
+3. **Set `SIM_ACCESS_CODE`** before putting an API key on a public host.
+
+```bash
+cd /home/project/ticket-tracker && git pull
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+sudo systemctl daemon-reload && sudo systemctl restart ticket-tracker
+```
+
+## Tests
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+Standard library only — no API key and no network needed. They cover scenario
+validation, the tenant action engine, and the deterministic grader.
 
 ## Files
-| File | Purpose |
-|------|---------|
-| `app.py`           | The whole application: routing, SQLite storage, HTML rendering |
-| `assets/style.css` | Styling (Employee Station template) |
-| `tickets.db`       | SQLite database (auto-created at runtime) |
+
+| Path | Purpose |
+|---|---|
+| `app.py` | Entrypoint: argument parsing, binding, startup banner |
+| `sim/config.py` | Paths and environment configuration |
+| `sim/db.py` | SQLite schema and queries (attempts, actions, messages, submissions, evaluations) |
+| `sim/scenarios.py` | Scenario loading and validation |
+| `sim/tenant.py` | The simulated tenant: action catalogue and effect engine |
+| `sim/kb.py` | Knowledge base index, search and Markdown rendering |
+| `sim/grading.py` | Deterministic rubric scorer |
+| `sim/ai.py` | Claude calls: assessment, requester roleplay, hints |
+| `sim/render.py` | HTML rendering |
+| `sim/http.py` | Request handler and routing |
+| `scenarios/*.json` | The training tickets |
+| `kb/*.md` | Knowledge base articles |
+| `assets/` | Stylesheet and progressive-enhancement JavaScript |
 
 ## Notes
-- All HTML output is escaped; all SQL uses parameterized queries.
-- Cost displays with a `₱` prefix — change `fmt_cost()` in `app.py` for a
-  different currency.
-- Binds to `127.0.0.1` (local only) unless `TICKET_HOST` says otherwise — see
-  [Open it from other devices on your network](#open-it-from-other-devices-on-your-network).
-  The loopback default is deliberate: it keeps the app unreachable when it sits
-  behind a reverse proxy.
+
+- All HTML output is escaped and all SQL is parameterised.
+- Every page server-renders; JavaScript only removes page reloads. It works with
+  scripting disabled.
+- The tenant, users, tickets and errors are fictional. Nothing here touches a
+  real Microsoft 365 tenant.

@@ -1,0 +1,7 @@
+# The simulator's only dependency, and only for the AI layer.
+#
+# Without it (or without ANTHROPIC_API_KEY) the app still runs end to end:
+# assessment falls back to the built-in deterministic rubric and the requester
+# chat is disabled. Everything else — the queue, the admin-center simulation,
+# the knowledge base, scoring, reports — is Python standard library.
+anthropic>=0.69

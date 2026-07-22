@@ -1,0 +1,331 @@
+{
+  "id": "teams-recording-missing",
+  "title": "Teams meeting recording has vanished",
+  "category": "Teams & collaboration",
+  "priority": "Medium",
+  "difficulty": "Intermediate",
+  "sla_minutes": 45,
+  "requester": {
+    "name": "Grace Nwosu",
+    "upn": "grace.nwosu@contoso.com",
+    "title": "Programme Manager",
+    "department": "Transformation",
+    "device": "MacBook Pro 14\" · macOS 15 · Teams desktop",
+    "licenses": [
+      "Microsoft 365 E5"
+    ]
+  },
+  "summary": "A board briefing she recorded in March is no longer in the chat. Needs it for an audit.",
+  "description": "Raised at 13:20. \"I recorded the March programme board and the link was in the meeting chat. Internal audit have asked for it and the link now says the item doesn't exist. Nobody deleted it — I certainly didn't. Where has it gone? Is there a backup?\"",
+  "opening_message": "Hi, I need help finding a Teams recording. It was the programme board on 12 March. The link's still in the chat but clicking it says the item might have been deleted or I don't have access.",
+  "persona": "Calm and precise, used to chasing things down. Will answer exactly what is asked. Does not know where Teams recordings are stored and will say so if asked.",
+  "symptom": "The recording link in an old meeting chat returns \"this item might not exist or is no longer available\". The meeting itself and its chat are still there.",
+  "hidden_facts": [
+    {
+      "id": "she-recorded",
+      "fact": "You started the recording yourself — you remember clicking record because you were the one chairing.",
+      "reveal_when": "the agent asks who started the recording, or who organised the meeting"
+    },
+    {
+      "id": "march-date",
+      "fact": "The meeting was on 12 March 2026, at 14:00, and it ran about 90 minutes.",
+      "reveal_when": "the agent asks for the exact date or time of the meeting"
+    },
+    {
+      "id": "not-channel",
+      "fact": "It was a normal calendar meeting, not one held inside a Teams channel.",
+      "reveal_when": "the agent asks whether it was a channel meeting or a scheduled meeting"
+    }
+  ],
+  "red_herrings": [
+    "Her Teams client is a version behind, which invites a pointless reinstall.",
+    "There is a genuine, unrelated sharing-policy change in the audit log from April.",
+    "\"Is there a backup?\" pulls people toward eDiscovery before they have established where the file lived."
+  ],
+  "root_cause": "Meeting recordings for non-channel meetings are stored in the recorder's OneDrive under Recordings, and the tenant's meeting policy applies a 120-day auto-expiry to new recordings. The 12 March recording passed its expiry date on 10 July and was moved to the recycle bin. It is still recoverable from the second-stage recycle bin, but only until the retention window closes.",
+  "expected_actions": [
+    {
+      "id": "teams.meeting_recording_lookup",
+      "why": "Establishes where the recording was stored and what happened to it — the expiry date and the deletion event are both here."
+    },
+    {
+      "id": "teams.user.policies",
+      "why": "Shows the meeting policy that set the 120-day expiry, which explains why it happened and prevents you calling it a bug."
+    },
+    {
+      "id": "sharepoint.onedrive.sync_status",
+      "why": "Confirms the OneDrive holding the file is healthy and shows the recycle bin state."
+    },
+    {
+      "id": "sharepoint.recycle_bin.restore",
+      "why": "Restoring the item from the recycle bin is the recovery path available to you before the retention window closes.",
+      "params": {
+        "scope": "/Recordings/"
+      }
+    }
+  ],
+  "forbidden_actions": [
+    {
+      "id": "entra.user.reset_password",
+      "penalty": 2,
+      "why": "There is no authentication problem here. Resetting a programme manager's password because a file is missing is a reflex, not a diagnosis."
+    }
+  ],
+  "kb_articles": [
+    "teams-recording-storage",
+    "onedrive-recycle-bin"
+  ],
+  "resolution_keywords": [
+    "recording",
+    "onedrive",
+    "expiry",
+    "recycle bin"
+  ],
+  "success_flags": [
+    "recording-restored"
+  ],
+  "hints": [
+    "A Teams recording is a file. Before you look for it, work out which drive it was written to.",
+    "Non-channel meeting recordings land in the recorder's own OneDrive. Look at what happened to that file, not at Teams.",
+    "The file did not vanish — something with a date on it acted on it. Check the meeting policy."
+  ],
+  "rubric_notes": {
+    "triage": "One artefact, one user, and an audit deadline attached. Establishing where the file physically lived is the whole first move.",
+    "evidence": "The recording lookup and the meeting policy together explain both what happened and why. Reaching for eDiscovery first is over-escalation.",
+    "remediation": "Restore from the recycle bin while the item is still recoverable, then confirm the link in the chat resolves again. Flag the policy to the meeting-policy owner if 120 days is too short for governance material — that is a change request, not a service desk fix.",
+    "communication": "She has an audit request. Tell her the file is recoverable, restore it, confirm the link works, and warn her that recordings expire so anything needed long-term should be moved somewhere retained."
+  },
+  "tenant": {
+    "directory": [
+      {
+        "name": "Grace Nwosu",
+        "upn": "grace.nwosu@contoso.com",
+        "title": "Programme Manager",
+        "department": "Transformation",
+        "status": "Enabled"
+      }
+    ],
+    "views": {
+      "teams.meeting_recording_lookup": {
+        "title": "Meeting recording lookup — Programme Board, 12 March 2026",
+        "blocks": [
+          {
+            "type": "kv",
+            "rows": [
+              [
+                "Meeting",
+                "Programme Board — 2026-03-12 14:00 (91 minutes)"
+              ],
+              [
+                "Meeting type",
+                "Scheduled (non-channel)"
+              ],
+              [
+                "Recording started by",
+                "grace.nwosu@contoso.com"
+              ],
+              [
+                "Stored in",
+                "OneDrive for Business — grace.nwosu@contoso.com /Recordings/"
+              ],
+              [
+                "File",
+                "Programme Board-20260312_140214-Meeting Recording.mp4 (1.86 GB)"
+              ],
+              [
+                "Expiry set at creation",
+                "2026-07-10 (120 days)"
+              ],
+              [
+                "Current state",
+                "Deleted — in recycle bin since 2026-07-10 02:14 UTC"
+              ],
+              [
+                "Deleted by",
+                "Meeting expiration service"
+              ],
+              [
+                "Recoverable until",
+                "2026-08-02 (second-stage recycle bin)"
+              ]
+            ]
+          },
+          {
+            "type": "note",
+            "text": "The file was not deleted by a person. It reached the auto-expiry date set by the meeting policy in force when it was created, and the expiration service moved it to the recycle bin. It is still recoverable for another eleven days."
+          }
+        ]
+      },
+      "teams.user.policies": {
+        "title": "Assigned Teams policies — Grace Nwosu",
+        "blocks": [
+          {
+            "type": "kv",
+            "rows": [
+              [
+                "Meeting policy",
+                "Contoso-Standard"
+              ],
+              [
+                "Allow cloud recording",
+                "Enabled"
+              ],
+              [
+                "Recording auto-expiry",
+                "Enabled — 120 days"
+              ],
+              [
+                "Allow transcription",
+                "Enabled"
+              ],
+              [
+                "Messaging policy",
+                "Contoso-Standard"
+              ],
+              [
+                "Live captions",
+                "Enabled"
+              ],
+              [
+                "Policy last modified",
+                "2025-11-04 by admin@contoso.com"
+              ]
+            ]
+          },
+          {
+            "type": "note",
+            "text": "Auto-expiry has been on for this policy since November 2025. Every recording created under it carries a 120-day expiry stamped at creation time — changing the policy now would not retroactively rescue an already-expired file."
+          }
+        ]
+      },
+      "sharepoint.onedrive.sync_status": {
+        "title": "OneDrive — grace.nwosu@contoso.com",
+        "blocks": [
+          {
+            "type": "kv",
+            "rows": [
+              [
+                "Storage used",
+                "142 GB of 1 TB"
+              ],
+              [
+                "Sync health",
+                "Healthy — 0 errors"
+              ],
+              [
+                "Recycle bin (first stage)",
+                "38 items · 6.2 GB"
+              ],
+              [
+                "Recycle bin (second stage)",
+                "11 items · 3.9 GB"
+              ],
+              [
+                "Retention policy applied",
+                "None (default 93-day recycle bin only)"
+              ]
+            ]
+          },
+          {
+            "type": "table",
+            "columns": [
+              "Item",
+              "Size",
+              "Deleted",
+              "Deleted by",
+              "Stage"
+            ],
+            "rows": [
+              [
+                "Programme Board-20260312_140214-Meeting Recording.mp4",
+                "1.86 GB",
+                "2026-07-10",
+                "Meeting expiration service",
+                "First stage"
+              ],
+              [
+                "Q1 forecast v3.xlsx",
+                "4.1 MB",
+                "2026-07-19",
+                "grace.nwosu",
+                "First stage"
+              ]
+            ]
+          },
+          {
+            "type": "note",
+            "text": "The recording is intact in the first-stage recycle bin. Restoring it returns it to /Recordings/ with its original URL, so the link in the meeting chat will resolve again."
+          }
+        ]
+      },
+      "sharepoint.site.permissions": {
+        "title": "Permissions — grace.nwosu OneDrive /Recordings/",
+        "blocks": [
+          {
+            "type": "note",
+            "text": "Owner: grace.nwosu@contoso.com. Meeting attendees were granted view access automatically at recording time; those grants are intact. Permissions are not the reason the link fails."
+          }
+        ]
+      }
+    },
+    "effects": {
+      "sharepoint.recycle_bin.restore": [
+        {
+          "when": {
+            "scope": "/Recordings/"
+          },
+          "message": "Recording restored from the recycle bin to /Recordings/. The original link now resolves.",
+          "sets_flags": [
+            "recording-restored"
+          ],
+          "result": {
+            "title": "Restore from recycle bin — completed",
+            "blocks": [
+              {
+                "type": "kv",
+                "rows": [
+                  [
+                    "Item",
+                    "Programme Board-20260312_140214-Meeting Recording.mp4"
+                  ],
+                  [
+                    "Restored to",
+                    "/Recordings/ (original path and URL)"
+                  ],
+                  [
+                    "Attendee permissions",
+                    "Restored with the item"
+                  ],
+                  [
+                    "New expiry",
+                    "None — expiry is cleared on restore"
+                  ],
+                  [
+                    "Result",
+                    "Success"
+                  ]
+                ]
+              },
+              {
+                "type": "note",
+                "text": "Confirm with Grace that the chat link opens. Because the audit needs this long-term, advise her to move a copy somewhere governed by a retention policy rather than leaving it in OneDrive where the next expiry sweep can reach it."
+              }
+            ]
+          }
+        },
+        {
+          "message": "Nothing was restored — check the path. The recording lives under /Recordings/ in the recorder's OneDrive.",
+          "result": {
+            "title": "Restore from recycle bin",
+            "blocks": [
+              {
+                "type": "note",
+                "text": "No matching item at that scope. Recordings for non-channel meetings are stored under /Recordings/ in the OneDrive of whoever pressed record."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

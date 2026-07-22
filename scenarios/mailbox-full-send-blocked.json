@@ -1,0 +1,402 @@
+{
+  "id": "mailbox-full-send-blocked",
+  "title": "Can receive mail but everything sits in the Outbox",
+  "category": "Exchange Online",
+  "priority": "Medium",
+  "difficulty": "Beginner",
+  "sla_minutes": 40,
+  "requester": {
+    "name": "Derek Ashworth",
+    "upn": "derek.ashworth@contoso.com",
+    "title": "Senior Draughtsman",
+    "department": "Engineering",
+    "device": "Precision 5680 · Windows 11 · Outlook for Windows",
+    "licenses": [
+      "Microsoft 365 E3"
+    ]
+  },
+  "summary": "Incoming mail arrives normally, outgoing mail sticks in the Outbox with no clear error.",
+  "description": "Raised at 11:40. \"I can get emails all day long but nothing I send actually goes. It sits in the Outbox and then eventually I get a bounce back saying something about a quota. I've been here fourteen years and I keep everything, so if you're going to tell me to delete things I'd like to know what.\"",
+  "opening_message": "Everything I send is stuck in my Outbox. Receiving is fine. I got a bounce message mentioning a quota but I don't really know what that means.",
+  "persona": "Long-serving, a bit gruff, protective of his archive of old project mail. Will co-operate but wants to understand before deleting anything. Reads out messages accurately if asked.",
+  "symptom": "Inbound mail arrives fine. Outbound messages remain in the Outbox and eventually generate a non-delivery report mentioning a quota.",
+  "hidden_facts": [
+    {
+      "id": "ndr-text",
+      "fact": "The bounce message says: \"Your message wasn't delivered because you've exceeded your mailbox storage limit.\"",
+      "reveal_when": "the agent asks what the bounce message actually says"
+    },
+    {
+      "id": "big-attachments",
+      "fact": "You have a folder called Project Archive going back to 2012, full of drawings, and you never delete anything.",
+      "reveal_when": "the agent asks about large folders, attachments or what is taking up space"
+    },
+    {
+      "id": "no-archive",
+      "fact": "Nobody has ever mentioned an archive mailbox to you and you do not see one in Outlook.",
+      "reveal_when": "the agent asks about an online archive or asks you to look for one"
+    }
+  ],
+  "red_herrings": [
+    "\"Stuck in Outbox\" is classically a client or connectivity problem, and it is not one here.",
+    "A large OST invites a profile rebuild.",
+    "He is on the current Outlook build, so the update theory goes nowhere."
+  ],
+  "root_cause": "The mailbox has passed its ProhibitSend quota. Exchange Online still accepts inbound mail until the ProhibitSendReceive threshold, which is why receiving works and sending does not. No online archive has been enabled for this user, so fourteen years of project mail is sitting in the primary mailbox.",
+  "expected_actions": [
+    {
+      "id": "exchange.mailbox.properties",
+      "why": "Shows size against quota and the ProhibitSend state — this is the whole diagnosis."
+    },
+    {
+      "id": "exchange.message_trace",
+      "why": "Confirms the outbound messages are being rejected by the service rather than never leaving the client."
+    },
+    {
+      "id": "entra.user.lookup",
+      "why": "Confirms the licence includes the archiving entitlement before you propose enabling an archive."
+    },
+    {
+      "id": "exchange.mailbox.enable_archive",
+      "why": "Enabling the online archive is what gives him somewhere for the old mail to go."
+    }
+  ],
+  "forbidden_actions": [
+    {
+      "id": "client.rebuild_ost",
+      "penalty": 2,
+      "why": "The rejection is server-side. Rebuilding a large mailbox's cache costs him hours and leaves the quota exactly where it was."
+    }
+  ],
+  "kb_articles": [
+    "mailbox-quota",
+    "outlook-profile-troubleshooting"
+  ],
+  "resolution_keywords": [
+    "quota",
+    "mailbox",
+    "archive",
+    "storage"
+  ],
+  "success_flags": [
+    "archive-enabled"
+  ],
+  "hints": [
+    "Receiving works and sending does not. That asymmetry is a clue — what treats those two directions differently?",
+    "Read the bounce message properly, then compare the mailbox size against its limits.",
+    "There are two thresholds, not one. He is past the first and not the second."
+  ],
+  "rubric_notes": {
+    "triage": "Direction-asymmetric symptoms point straight at quota thresholds. Getting the exact NDR text from the user is the fastest route to the answer.",
+    "evidence": "Mailbox properties settles it. Message trace is worth doing to demonstrate the rejection is service-side and to reassure the user nothing was silently lost.",
+    "remediation": "Enable the online archive and apply an archive policy so old mail moves automatically; that solves it once rather than every eighteen months. Simply telling a fourteen-year user to delete things is a non-answer.",
+    "communication": "He is worried about losing project history. Say explicitly that nothing is deleted, that archived mail stays searchable, and roughly how long the move will take."
+  },
+  "tenant": {
+    "directory": [
+      {
+        "name": "Derek Ashworth",
+        "upn": "derek.ashworth@contoso.com",
+        "title": "Senior Draughtsman",
+        "department": "Engineering",
+        "status": "Enabled"
+      }
+    ],
+    "views": {
+      "exchange.mailbox.properties": {
+        "title": "Mailbox properties — derek.ashworth@contoso.com",
+        "blocks": [
+          {
+            "type": "kv",
+            "rows": [
+              [
+                "Recipient type",
+                "UserMailbox"
+              ],
+              [
+                "Total item size",
+                "99.6 GB"
+              ],
+              [
+                "Issue warning quota",
+                "98 GB — exceeded 2026-07-09"
+              ],
+              [
+                "Prohibit send quota",
+                "99.5 GB — exceeded 2026-07-21 16:20"
+              ],
+              [
+                "Prohibit send/receive quota",
+                "100 GB — not reached"
+              ],
+              [
+                "Online archive",
+                "Not enabled"
+              ],
+              [
+                "Retention policy",
+                "Default MRM Policy (no archive tags active)"
+              ],
+              [
+                "Litigation hold",
+                "Not enabled"
+              ],
+              [
+                "Items",
+                "412,880"
+              ]
+            ]
+          },
+          {
+            "type": "table",
+            "columns": [
+              "Folder",
+              "Items",
+              "Size"
+            ],
+            "rows": [
+              [
+                "Project Archive",
+                "218,004",
+                "71.2 GB"
+              ],
+              [
+                "Inbox",
+                "44,120",
+                "12.8 GB"
+              ],
+              [
+                "Sent Items",
+                "96,430",
+                "11.9 GB"
+              ],
+              [
+                "Deleted Items",
+                "51,203",
+                "2.9 GB"
+              ],
+              [
+                "Other",
+                "3,123",
+                "0.8 GB"
+              ]
+            ]
+          },
+          {
+            "type": "note",
+            "text": "Sending is blocked because the mailbox is past ProhibitSend; receiving still works because it has not reached ProhibitSendReceive. Roughly 71 GB is a fourteen-year project archive that has never been moved anywhere."
+          }
+        ]
+      },
+      "exchange.message_trace": {
+        "title": "Message trace — sender derek.ashworth@contoso.com, last 48 hours",
+        "blocks": [
+          {
+            "type": "table",
+            "columns": [
+              "Time (UTC)",
+              "Recipient",
+              "Subject",
+              "Status",
+              "Detail"
+            ],
+            "rows": [
+              [
+                "2026-07-22 11:22",
+                "site-team@contoso.com",
+                "RE: Bay 4 revisions",
+                "Failed",
+                "550 5.2.2 Submission quota exceeded"
+              ],
+              [
+                "2026-07-22 09:47",
+                "j.kaur@partner.example",
+                "Drawing pack v6",
+                "Failed",
+                "550 5.2.2 Submission quota exceeded"
+              ],
+              [
+                "2026-07-21 16:31",
+                "site-team@contoso.com",
+                "Bay 4 revisions",
+                "Failed",
+                "550 5.2.2 Submission quota exceeded"
+              ],
+              [
+                "2026-07-21 15:02",
+                "site-team@contoso.com",
+                "Cladding query",
+                "Delivered",
+                "—"
+              ]
+            ]
+          },
+          {
+            "type": "note",
+            "text": "Everything after 16:20 on 21 July is rejected at submission with the same code — the exact moment the ProhibitSend threshold was crossed. Nothing was lost; the messages are still in his Outbox."
+          }
+        ]
+      },
+      "entra.user.lookup": {
+        "title": "User properties — Derek Ashworth",
+        "blocks": [
+          {
+            "type": "kv",
+            "rows": [
+              [
+                "Account enabled",
+                "Yes"
+              ],
+              [
+                "Licences",
+                "Microsoft 365 E3"
+              ],
+              [
+                "Exchange Online (Plan 2)",
+                "Enabled — includes unlimited online archive"
+              ],
+              [
+                "Exchange Online Archiving",
+                "Service plan available, not provisioned"
+              ],
+              [
+                "Usage location",
+                "GB"
+              ]
+            ]
+          },
+          {
+            "type": "note",
+            "text": "The E3 licence already entitles him to an online archive; it has simply never been switched on for this mailbox."
+          }
+        ]
+      },
+      "client.outlook.connection_status": {
+        "title": "Outlook connection status — PRE-DA11",
+        "blocks": [
+          {
+            "type": "log",
+            "lines": [
+              "Connection: Connected — Exchange Online (HTTPS)",
+              "Authentication: Modern authentication (OAuth 2.0)",
+              "Send/Receive: Receiving OK · Sending FAILED (server rejected submission)",
+              "Outbox: 4 messages pending",
+              "OST size: 99.4 GB"
+            ]
+          },
+          {
+            "type": "note",
+            "text": "The client is connected and healthy. The server is refusing the submission — this is not a client fault."
+          }
+        ]
+      }
+    },
+    "effects": {
+      "exchange.mailbox.enable_archive": {
+        "message": "Online archive enabled and the archive policy applied. Old mail will move automatically over the next few days.",
+        "sets_flags": [
+          "archive-enabled"
+        ],
+        "result": {
+          "title": "Enable online archive — completed",
+          "blocks": [
+            {
+              "type": "log",
+              "lines": [
+                "11:58:02  Exchange Online Archiving service plan provisioned",
+                "11:58:40  Archive mailbox created for derek.ashworth@contoso.com",
+                "11:59:12  Retention policy applied: 'Engineering — archive after 2 years'",
+                "11:59:15  Managed folder assistant queued"
+              ]
+            },
+            {
+              "type": "kv",
+              "rows": [
+                [
+                  "Archive mailbox",
+                  "Created"
+                ],
+                [
+                  "Archive quota",
+                  "Auto-expanding (starts at 100 GB)"
+                ],
+                [
+                  "Policy",
+                  "Move to archive after 2 years"
+                ],
+                [
+                  "Estimated to move",
+                  "~71 GB"
+                ],
+                [
+                  "Result",
+                  "Success"
+                ]
+              ]
+            },
+            {
+              "type": "note",
+              "text": "The archive appears in Outlook as a second folder tree and stays fully searchable — nothing is deleted. The move happens in the background and can take a few days on a mailbox this size. To unblock him today, have him move the largest recent items to the archive manually, or empty Deleted Items to drop back under the threshold immediately."
+            }
+          ]
+        },
+        "replace_views": {
+          "exchange.mailbox.properties": {
+            "title": "Mailbox properties — derek.ashworth@contoso.com",
+            "blocks": [
+              {
+                "type": "kv",
+                "rows": [
+                  [
+                    "Total item size",
+                    "99.6 GB (archive move in progress)"
+                  ],
+                  [
+                    "Prohibit send quota",
+                    "99.5 GB — currently exceeded"
+                  ],
+                  [
+                    "Online archive",
+                    "Enabled — auto-expanding"
+                  ],
+                  [
+                    "Retention policy",
+                    "Engineering — archive after 2 years"
+                  ]
+                ]
+              },
+              {
+                "type": "note",
+                "text": "The archive is enabled and the assistant is working through the backlog. Sending unblocks as soon as the primary mailbox drops back under the ProhibitSend threshold."
+              }
+            ]
+          }
+        }
+      },
+      "client.rebuild_ost": {
+        "message": "Profile rebuilt. Sending is still blocked and he has lost a day to re-sync.",
+        "result": {
+          "title": "Rebuild OST / reset profile — completed",
+          "blocks": [
+            {
+              "type": "note",
+              "text": "The rejection came from Exchange Online, not the client. A 99 GB re-sync has been started on a machine that was working correctly."
+            }
+          ]
+        }
+      },
+      "entra.user.assign_license": {
+        "message": "Licence assigned. The mailbox quota is unchanged.",
+        "result": {
+          "title": "Assign licence — completed",
+          "blocks": [
+            {
+              "type": "note",
+              "text": "He already holds Microsoft 365 E3, which entitles him to an online archive — it simply has not been switched on for this mailbox. No SKU raises the 100 GB primary mailbox limit, so this adds recurring cost and leaves him unable to send."
+            }
+          ]
+        }
+      }
+    }
+  }
+}
