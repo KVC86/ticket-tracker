@@ -20,8 +20,6 @@ import urllib.parse
 
 from . import ai, config, db, grading, kb, render, scenarios, tenant
 
-_SESSIONS = {}  # token -> {"learner": str, "instructor": bool}
-
 ALLOWED_ASSETS = {".css", ".js", ".svg", ".png", ".woff2", ".ico"}
 
 
@@ -36,7 +34,11 @@ def parse_cookies(header: str) -> dict:
 
 
 def session_cookie(token: str) -> str:
-    return f"{config.COOKIE_NAME}={token}; HttpOnly; Path=/; SameSite=Lax"
+    # Persist for the session lifetime rather than until the browser closes,
+    # so a learner enters the access code once per device instead of per visit.
+    age = config.SESSION_DAYS * 24 * 60 * 60
+    return (f"{config.COOKIE_NAME}={token}; HttpOnly; Path=/; "
+            f"SameSite=Lax; Max-Age={age}")
 
 
 def clear_cookie() -> str:
@@ -49,7 +51,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
     # -- plumbing ----------------------------------------------------------
     def session(self) -> dict:
         token = parse_cookies(self.headers.get("Cookie")).get(config.COOKIE_NAME)
-        return _SESSIONS.get(token, {})
+        row = db.get_session(token, config.SESSION_DAYS)
+        if row is None:
+            return {}
+        return {"learner": row["learner"], "instructor": bool(row["instructor"])}
 
     def ctx(self) -> dict:
         session = self.session()
@@ -254,12 +259,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if config.ACCESS_CODE and self.field(fields, "code") != config.ACCESS_CODE:
                 return self.send_html(render.render_start(ctx, "That access code is not valid."))
             token = secrets.token_urlsafe(32)
-            _SESSIONS[token] = {"learner": name, "instructor": False}
+            db.create_session(token, name)
             return self.redirect("/", cookie=session_cookie(token))
 
         if path == "/signout":
             token = parse_cookies(self.headers.get("Cookie")).get(config.COOKIE_NAME)
-            _SESSIONS.pop(token, None)
+            db.delete_session(token)
             return self.redirect("/", cookie=clear_cookie())
 
         if not learner:
@@ -423,3 +428,5 @@ def bootstrap() -> None:
                          f"{config.SCENARIO_DIR} — the queue will be empty.\n")
     # Touch the KB so a malformed article surfaces now, not mid-attempt.
     kb.all_articles()
+    # Expired sessions serve no purpose and the table should not grow forever.
+    db.purge_sessions(config.SESSION_DAYS)

@@ -88,6 +88,17 @@ def init_db() -> None:
                 at         TEXT NOT NULL
             );
 
+            -- Sessions live here rather than in memory so a learner stays
+            -- signed in across a service restart and does not have to re-enter
+            -- the access code every time the browser closes.
+            CREATE TABLE IF NOT EXISTS sessions (
+                token      TEXT PRIMARY KEY,
+                learner    TEXT    NOT NULL,
+                instructor INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT    NOT NULL,
+                seen_at    TEXT    NOT NULL
+            );
+
             CREATE INDEX IF NOT EXISTS idx_actions_attempt  ON actions(attempt_id);
             CREATE INDEX IF NOT EXISTS idx_messages_attempt ON messages(attempt_id);
             CREATE INDEX IF NOT EXISTS idx_attempts_learner ON attempts(learner);
@@ -261,6 +272,53 @@ def get_evaluation(attempt_id: int):
         return conn.execute(
             "SELECT * FROM evaluations WHERE attempt_id = ?", (attempt_id,)
         ).fetchone()
+
+
+# --------------------------------------------------------------------------- #
+#  Sessions
+# --------------------------------------------------------------------------- #
+def create_session(token: str, learner: str, instructor: bool = False) -> None:
+    now = now_str()
+    with connect() as conn:
+        conn.execute(
+            """INSERT INTO sessions (token, learner, instructor, created_at, seen_at)
+               VALUES (?,?,?,?,?)""",
+            (token, learner, int(instructor), now, now),
+        )
+
+
+def get_session(token: str, max_age_days: int = 30):
+    """Look up a session, refreshing its last-seen stamp.
+
+    Returns None once a session passes `max_age_days`, so an abandoned cookie
+    on a shared training machine does not stay valid forever.
+    """
+    if not token:
+        return None
+    with connect() as conn:
+        row = conn.execute(
+            """SELECT * FROM sessions
+               WHERE token = ?
+                 AND julianday('now') - julianday(created_at) < ?""",
+            (token, max_age_days),
+        ).fetchone()
+        if row:
+            conn.execute("UPDATE sessions SET seen_at = ? WHERE token = ?",
+                         (now_str(), token))
+        return row
+
+
+def delete_session(token: str) -> None:
+    with connect() as conn:
+        conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+
+
+def purge_sessions(max_age_days: int = 30) -> int:
+    with connect() as conn:
+        cur = conn.execute(
+            "DELETE FROM sessions WHERE julianday('now') - julianday(created_at) >= ?",
+            (max_age_days,))
+        return cur.rowcount
 
 
 def leaderboard(limit: int = 25) -> list:

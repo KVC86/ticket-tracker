@@ -26,6 +26,11 @@ DEFAULT_PORT = 8000
 INSTRUCTOR_PASSWORD = os.environ.get("TICKET_ADMIN_PASSWORD", "admin")
 COOKIE_NAME = "sim_session"
 
+# How long a learner stays signed in on one device. Sessions are stored in the
+# database, so this survives a service restart — the access code is a door, not
+# a turnstile, and asking for it on every visit only trains people to ignore it.
+SESSION_DAYS = int(os.environ.get("SIM_SESSION_DAYS", "30"))
+
 # --- AI ---------------------------------------------------------------------
 # Without a key the simulator still runs end to end on the deterministic
 # rubric scorer; the AI layer only adds narrative coaching and the roleplay.
