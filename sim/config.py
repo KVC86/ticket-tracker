@@ -37,6 +37,26 @@ PROVIDER = os.environ.get("SIM_PROVIDER", "openai").strip().lower()
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "").strip()
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip()
 
+# Point the OpenAI client at a different host. Google Gemini, Groq, Cerebras,
+# OpenRouter and a local Ollama all speak the OpenAI protocol, so this one
+# setting reaches every one of them without a new adapter.
+OPENAI_BASE_URL = os.environ.get("OPENAI_BASE_URL", "").strip()
+
+# Shorthands so nobody has to remember an endpoint URL. SIM_OPENAI_COMPATIBLE
+# accepts a key from this table or a full URL.
+OPENAI_COMPATIBLE_HOSTS = {
+    "openai": "",  # the default host
+    "gemini": "https://generativelanguage.googleapis.com/v1beta/openai/",
+    "groq": "https://api.groq.com/openai/v1",
+    "cerebras": "https://api.cerebras.ai/v1",
+    "openrouter": "https://openrouter.ai/api/v1",
+    "ollama": "http://localhost:11434/v1",
+}
+
+_shorthand = os.environ.get("SIM_OPENAI_COMPATIBLE", "").strip().lower()
+if _shorthand and not OPENAI_BASE_URL:
+    OPENAI_BASE_URL = OPENAI_COMPATIBLE_HOSTS.get(_shorthand, _shorthand)
+
 # Two models per provider. Assessment runs once per attempt and rewards
 # capability; the requester chat runs on every message, where latency is what
 # the learner actually feels, so it defaults to a faster tier.
@@ -51,11 +71,31 @@ def _default_model(kind: str) -> str:
 
 
 MODEL = os.environ.get("SIM_MODEL", "").strip() or _default_model("assess")
-CHAT_MODEL = os.environ.get("SIM_CHAT_MODEL", "").strip() or _default_model("chat")
+
+# On a non-OpenAI host the two-tier default is meaningless — "gpt-5.6-terra"
+# does not exist on Gemini or a local Ollama — so fall back to one model for
+# both jobs unless a chat model was named explicitly.
+_chat = os.environ.get("SIM_CHAT_MODEL", "").strip()
+if _chat:
+    CHAT_MODEL = _chat
+elif OPENAI_BASE_URL:
+    CHAT_MODEL = MODEL
+else:
+    CHAT_MODEL = _default_model("chat")
 
 
 def api_key() -> str:
     return OPENAI_API_KEY if PROVIDER == "openai" else ANTHROPIC_API_KEY
+
+
+def host_label() -> str:
+    """Which service is actually being called, for the startup banner."""
+    if PROVIDER != "openai" or not OPENAI_BASE_URL:
+        return PROVIDER
+    for name, url in OPENAI_COMPATIBLE_HOSTS.items():
+        if url and OPENAI_BASE_URL.rstrip("/") == url.rstrip("/"):
+            return name
+    return OPENAI_BASE_URL
 
 # Optional shared code that gates the AI features. Set this on any deployment
 # reachable from the internet, or strangers spend your API credit.

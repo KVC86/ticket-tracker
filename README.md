@@ -21,15 +21,21 @@ python app.py 9000       # use a different port
 Then open <http://127.0.0.1:8000/>. Press `Ctrl+C` to stop. The SQLite database
 `simulator.db` is created automatically on first run.
 
-Optional, for the AI features:
+Optional, for the AI features. The cheapest way in is Google's free tier — no
+credit card, 1,500 requests a day, which is roughly 60 full attempts:
 
 ```bash
 pip install -r requirements.txt
-export OPENAI_API_KEY=sk-...              # PowerShell: $env:OPENAI_API_KEY="..."
+export SIM_OPENAI_COMPATIBLE=gemini
+export SIM_MODEL=gemini-2.5-flash
+export OPENAI_API_KEY=<free key from aistudio.google.com/apikey>
 ```
 
-The default provider is OpenAI. To use Claude instead, set
-`SIM_PROVIDER=anthropic` and supply `ANTHROPIC_API_KEY`.
+Or with a paid OpenAI key, which needs no host setting:
+
+```bash
+export OPENAI_API_KEY=sk-...
+```
 
 ## What a learner does
 
@@ -105,21 +111,35 @@ the rubric alone, hints fall back to scenario-authored ones, and the requester
 chat is disabled with an explanation. The same fallback covers API errors and
 rate limits — a broken key never produces a broken app.
 
-### Swapping the provider
+### Choosing a backend
 
 `sim/llm.py` is the only file that knows any vendor's API exists. It exposes one
 call — send a system prompt and a conversation, optionally demand a JSON shape,
 get text and a token count — and each provider adapts its own SDK to that. So
 switching backends is an environment variable, and the same attempt can be
-scored by two different models for comparison:
+scored by two different models for comparison.
 
-```bash
-SIM_PROVIDER=openai    OPENAI_API_KEY=sk-...      python app.py
-SIM_PROVIDER=anthropic ANTHROPIC_API_KEY=sk-ant-... python app.py
-```
+Because Gemini, Groq, Cerebras, OpenRouter and a local Ollama all speak the
+OpenAI protocol, `SIM_OPENAI_COMPATIBLE` reaches every one of them through the
+same adapter. It accepts a shorthand or a full URL.
 
-Adding a third provider means implementing `complete()` on a new class and
-registering it — no changes to the prompts, the scoring, or the routes.
+| Setup | Configuration |
+|---|---|
+| **Gemini free tier** (recommended) | `SIM_OPENAI_COMPATIBLE=gemini`<br>`SIM_MODEL=gemini-2.5-flash`<br>`OPENAI_API_KEY=<free key>` |
+| **Groq** — fastest replies | `SIM_OPENAI_COMPATIBLE=groq`<br>`SIM_MODEL=llama-3.3-70b-versatile` |
+| **Local Ollama** — no key, no network | `SIM_OPENAI_COMPATIBLE=ollama`<br>`SIM_MODEL=qwen2.5` |
+| **OpenAI** (paid) | `OPENAI_API_KEY=sk-...` |
+| **Claude** (paid) | `SIM_PROVIDER=anthropic`<br>`ANTHROPIC_API_KEY=sk-ant-...` |
+
+On a custom host both jobs use `SIM_MODEL` unless `SIM_CHAT_MODEL` is set too —
+the two-tier OpenAI default would name a model the host does not have.
+
+Not every host implements strict `json_schema` structured outputs. When one
+rejects it, the adapter retries in plain JSON mode with the schema described in
+the prompt, so assessment degrades rather than fails.
+
+Adding a genuinely different provider means implementing `complete()` on a new
+class and registering it — no changes to the prompts, the scoring, or the routes.
 
 ## Adding a scenario
 
@@ -142,8 +162,10 @@ Knowledge base articles are Markdown with a small frontmatter block in `kb/`.
 | Variable | Default | Purpose |
 |---|---|---|
 | `TICKET_HOST` | `127.0.0.1` | Bind address. `0.0.0.0` serves the local network |
-| `SIM_PROVIDER` | `openai` | Which backend to use: `openai` or `anthropic` |
-| `OPENAI_API_KEY` | — | Enables assessment coaching, requester chat and hints (OpenAI) |
+| `SIM_PROVIDER` | `openai` | Which SDK to use: `openai` or `anthropic` |
+| `SIM_OPENAI_COMPATIBLE` | — | `gemini`, `groq`, `cerebras`, `openrouter`, `ollama`, or a full base URL |
+| `OPENAI_BASE_URL` | — | The same thing, if you prefer to give the URL directly |
+| `OPENAI_API_KEY` | — | Enables assessment coaching, requester chat and hints. Not needed for a local Ollama |
 | `ANTHROPIC_API_KEY` | — | The same, when `SIM_PROVIDER=anthropic` |
 | `SIM_MODEL` | `gpt-5.6` | Assessment model. Quality matters more than speed — it runs once per attempt |
 | `SIM_CHAT_MODEL` | `gpt-5.6-terra` | Requester chat and hints. Runs on every message, so latency is what the learner feels |

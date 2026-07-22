@@ -224,6 +224,111 @@ class RoleplayTests(unittest.TestCase):
         self.assertEqual(fresh, [])
 
 
+class OpenAICompatibleHostTests(unittest.TestCase):
+    """Gemini, Groq, Cerebras, OpenRouter and Ollama all speak this protocol."""
+
+    def reload(self, **env):
+        """Re-import config under a given environment and return both modules."""
+        import importlib
+        import os
+        keys = ["OPENAI_API_KEY", "OPENAI_BASE_URL", "SIM_OPENAI_COMPATIBLE",
+                "SIM_MODEL", "SIM_CHAT_MODEL", "SIM_PROVIDER"]
+        saved = {k: os.environ.get(k) for k in keys}
+        try:
+            for k in keys:
+                os.environ.pop(k, None)
+            os.environ.update(env)
+            importlib.reload(config)
+            importlib.reload(llm)
+            return config, llm
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+    def tearDown(self):
+        self.reload()  # restore module state for other test classes
+
+    def test_shorthands_resolve_to_endpoints(self):
+        for name in ("gemini", "groq", "cerebras", "openrouter", "ollama"):
+            with self.subTest(host=name):
+                cfg, _ = self.reload(SIM_OPENAI_COMPATIBLE=name, OPENAI_API_KEY="k")
+                self.assertTrue(cfg.OPENAI_BASE_URL.startswith("http"))
+                self.assertEqual(cfg.host_label(), name)
+
+    def test_a_full_url_is_accepted_as_is(self):
+        cfg, _ = self.reload(SIM_OPENAI_COMPATIBLE="https://my.host/v1",
+                             OPENAI_API_KEY="k")
+        self.assertEqual(cfg.OPENAI_BASE_URL, "https://my.host/v1")
+
+    def test_base_url_reaches_the_sdk(self):
+        cfg, mod = self.reload(SIM_OPENAI_COMPATIBLE="gemini", OPENAI_API_KEY="k")
+        sdk = mock.Mock()
+        with mock.patch.object(mod.PROVIDERS["openai"], "sdk", return_value=sdk):
+            mod.PROVIDERS["openai"]._build()
+        self.assertEqual(sdk.OpenAI.call_args.kwargs["base_url"],
+                         cfg.OPENAI_COMPATIBLE_HOSTS["gemini"])
+
+    def test_custom_host_uses_one_model_for_both_jobs(self):
+        """gpt-5.6-terra does not exist on Gemini; defaulting to it would 404."""
+        cfg, _ = self.reload(SIM_OPENAI_COMPATIBLE="gemini", OPENAI_API_KEY="k",
+                             SIM_MODEL="gemini-2.5-flash")
+        self.assertEqual(cfg.MODEL, cfg.CHAT_MODEL)
+
+    def test_explicit_chat_model_still_wins(self):
+        cfg, _ = self.reload(SIM_OPENAI_COMPATIBLE="groq", OPENAI_API_KEY="k",
+                             SIM_MODEL="a", SIM_CHAT_MODEL="b")
+        self.assertEqual((cfg.MODEL, cfg.CHAT_MODEL), ("a", "b"))
+
+    def test_local_runtime_needs_no_key(self):
+        cfg, mod = self.reload(SIM_OPENAI_COMPATIBLE="ollama", SIM_MODEL="qwen2.5")
+        self.assertTrue(mod.local_runtime())
+        with mock.patch.object(mod.PROVIDERS["openai"], "installed", return_value=True):
+            self.assertTrue(mod.available())
+            self.assertTrue(mod.status()["ok"])
+
+    def test_remote_host_still_requires_a_key(self):
+        _, mod = self.reload(SIM_OPENAI_COMPATIBLE="gemini")
+        with mock.patch.object(mod.PROVIDERS["openai"], "installed", return_value=True):
+            self.assertFalse(mod.available())
+
+    def test_strict_schema_rejection_falls_back_to_json_mode(self):
+        """Hosts that don't implement strict schemas must not break assessment."""
+        cfg, mod = self.reload(SIM_OPENAI_COMPATIBLE="gemini", OPENAI_API_KEY="k",
+                               SIM_MODEL="gemini-2.5-flash")
+        client = mock.Mock()
+        good = openai_stub('{"reply": "ok", "revealed": []}')
+        client.chat.completions.create.side_effect = [
+            Exception("400 Invalid value: 'json_schema' is not supported"),
+            good.chat.completions.create.return_value,
+        ]
+        with mock.patch.object(mod.PROVIDERS["openai"], "installed", return_value=True), \
+             mock.patch.object(mod.PROVIDERS["openai"], "client", return_value=client):
+            data, _ = mod.complete_json("sys", [{"role": "user", "content": "hi"}],
+                                        schema=ai._CHAT_SCHEMA)
+
+        self.assertEqual(data["reply"], "ok")
+        self.assertEqual(client.chat.completions.create.call_count, 2)
+        first, second = client.chat.completions.create.call_args_list
+        self.assertEqual(first.kwargs["response_format"]["type"], "json_schema")
+        # The retry drops to plain JSON mode and puts the shape in the prompt.
+        self.assertEqual(second.kwargs["response_format"], {"type": "json_object"})
+        self.assertIn("revealed", second.kwargs["messages"][0]["content"])
+
+    def test_unrelated_errors_are_not_retried(self):
+        _, mod = self.reload(SIM_OPENAI_COMPATIBLE="gemini", OPENAI_API_KEY="k")
+        client = mock.Mock()
+        client.chat.completions.create.side_effect = Exception("429 rate limit")
+        with mock.patch.object(mod.PROVIDERS["openai"], "installed", return_value=True), \
+             mock.patch.object(mod.PROVIDERS["openai"], "client", return_value=client):
+            with self.assertRaises(mod.LLMError):
+                mod.complete_json("sys", [{"role": "user", "content": "hi"}],
+                                  schema=ai._CHAT_SCHEMA)
+        self.assertEqual(client.chat.completions.create.call_count, 1)
+
+
 class OfflineBehaviourTests(unittest.TestCase):
     def test_missing_key_names_the_right_variable(self):
         for provider, var in (("openai", "OPENAI_API_KEY"),

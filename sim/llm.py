@@ -25,6 +25,22 @@ class Refusal(LLMError):
     """The model declined the request. Not retryable with the same input."""
 
 
+# Hosts that don't implement strict structured outputs reject the request in
+# their own words. Match on what they all mention rather than on a status code,
+# so a 400 about something genuinely wrong still surfaces.
+_STRICT_SCHEMA_HINTS = (
+    "json_schema", "response_format", "strict", "structured output",
+    "not supported", "unsupported", "unrecognized",
+)
+
+
+def _rejects_strict_schema(exc: Exception) -> bool:
+    message = str(exc).lower()
+    return ("json_schema" in message or "response_format" in message
+            or ("schema" in message
+                and any(h in message for h in _STRICT_SCHEMA_HINTS)))
+
+
 # --------------------------------------------------------------------------- #
 #  Providers
 # --------------------------------------------------------------------------- #
@@ -68,7 +84,12 @@ class _OpenAI(_Provider):
             return None
 
     def _build(self):
-        return self.sdk().OpenAI(api_key=config.OPENAI_API_KEY)
+        # A local runtime needs no credential, but the SDK insists on a
+        # non-empty string, so send a placeholder.
+        kwargs = {"api_key": config.OPENAI_API_KEY or "local"}
+        if config.OPENAI_BASE_URL:
+            kwargs["base_url"] = config.OPENAI_BASE_URL
+        return self.sdk().OpenAI(**kwargs)
 
     def complete(self, system, messages, schema=None, effort="medium",
                  max_tokens=4096, model=None):
@@ -86,7 +107,21 @@ class _OpenAI(_Provider):
                 "json_schema": {"name": "result", "schema": schema, "strict": True},
             }
 
-        response = self.client().chat.completions.create(**payload)
+        try:
+            response = self.client().chat.completions.create(**payload)
+        except Exception as exc:
+            if schema is None or not _rejects_strict_schema(exc):
+                raise
+            # OpenAI-compatible hosts vary in how much of the structured-output
+            # spec they implement. Fall back to plain JSON mode and describe the
+            # shape in the prompt instead; callers read fields defensively, so a
+            # near-miss degrades rather than breaks.
+            payload["response_format"] = {"type": "json_object"}
+            payload["messages"][0]["content"] = (
+                system + "\n\nReply with a single JSON object matching this "
+                "schema exactly, and nothing else:\n" + json.dumps(schema))
+            response = self.client().chat.completions.create(**payload)
+
         choice = response.choices[0]
 
         # A refusal arrives as a populated `refusal` field, not an exception.
@@ -174,12 +209,21 @@ def current() -> _Provider:
 # --------------------------------------------------------------------------- #
 #  Public surface
 # --------------------------------------------------------------------------- #
+def local_runtime() -> bool:
+    """A model served from this machine — no key required."""
+    return (config.PROVIDER == "openai"
+            and config.OPENAI_BASE_URL.startswith(("http://localhost",
+                                                   "http://127.0.0.1")))
+
+
 def available() -> bool:
     try:
         provider = current()
     except LLMError:
         return False
-    return bool(config.api_key()) and provider.installed()
+    if not provider.installed():
+        return False
+    return bool(config.api_key()) or local_runtime()
 
 
 def status() -> dict:
@@ -190,7 +234,7 @@ def status() -> dict:
         return {"ok": False, "reason": "bad-provider", "detail": str(exc)}
 
     key_var = "OPENAI_API_KEY" if provider.name == "openai" else "ANTHROPIC_API_KEY"
-    if not config.api_key():
+    if not config.api_key() and not local_runtime():
         return {"ok": False, "reason": "no-key",
                 "detail": f"{key_var} is not set — assessment runs on the built-in "
                           "rubric and the requester chat is disabled."}
@@ -199,7 +243,7 @@ def status() -> dict:
                 "detail": f"The {provider.package} package is not installed. "
                           f"Run: pip install -r requirements.txt"}
     return {"ok": True, "reason": "ready",
-            "detail": f"{provider.name} — {config.MODEL} for assessment, "
+            "detail": f"{config.host_label()} — {config.MODEL} for assessment, "
                       f"{config.CHAT_MODEL} for the requester chat"}
 
 
