@@ -394,6 +394,30 @@ class AccessCodeTests(unittest.TestCase):
     def test_no_field_when_no_code_is_set(self):
         self.assertNotIn('name="code"', self.start_page(""))
 
+    def invite_page(self, code, invite):
+        from sim import render
+        with mock.patch.object(config, "ACCESS_CODE", code):
+            return render.render_start({"learner": None, "ai": {"ok": True}},
+                                       invite=invite)
+
+    def test_invite_link_hides_the_field(self):
+        html = self.invite_page("SECRET123", "SECRET123")
+        self.assertIn('type="hidden" name="code"', html)
+        self.assertIn("invite link", html)
+        # The visible input must be gone — that is the whole point.
+        self.assertNotIn('id="code"', html)
+
+    def test_wrong_invite_code_still_asks(self):
+        html = self.invite_page("SECRET123", "guessed")
+        self.assertIn('id="code"', html)
+        self.assertNotIn('type="hidden" name="code"', html)
+        # A guess must never be echoed back into the form.
+        self.assertNotIn("guessed", html)
+
+    def test_invite_is_ignored_when_no_code_is_configured(self):
+        html = self.invite_page("", "anything")
+        self.assertNotIn('name="code"', html)
+
     def test_gate_and_field_agree(self):
         """Whatever the handler checks, the form must offer."""
         from pathlib import Path

@@ -152,7 +152,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
         if path == "/":
             if not learner:
-                return self.send_html(render.render_start(ctx))
+                # An invite link carries the access code, so the learner only
+                # has to type their name.
+                return self.send_html(
+                    render.render_start(ctx, invite=q.get("code", "")))
             filters = {"category": q.get("category", ""),
                        "difficulty": q.get("difficulty", "")}
             items = [s for s in scenarios.all_scenarios()

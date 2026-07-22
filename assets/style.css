@@ -321,6 +321,14 @@ h3.sub {
 }
 .start input { width: 100%; margin-top: .3rem; }
 
+.invited {
+    flex: 1 1 100%;
+    margin: 0;
+    font-size: .82rem;
+    color: var(--ok);
+    text-align: left;
+}
+
 .feature-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));

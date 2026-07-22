@@ -108,12 +108,19 @@ def alert(kind: str, message: str) -> str:
 # --------------------------------------------------------------------------- #
 #  Start screen
 # --------------------------------------------------------------------------- #
-def render_start(ctx: dict, error: str = "") -> str:
+def render_start(ctx: dict, error: str = "", invite: str = "") -> str:
     # Only ask for a code when one is configured. Without this the server would
     # reject every learner while giving them nowhere to type it.
+    #
+    # An invite link (/?code=…) carries the code for them: the field becomes
+    # hidden and all they type is their name. Same door, no typing.
     code_field = ""
     if config.ACCESS_CODE:
-        code_field = """
+        if invite == config.ACCESS_CODE:
+            code_field = (f'\n    <input type="hidden" name="code" value="{e(invite)}">'
+                          '\n    <p class="invited">✓ Access granted by invite link</p>')
+        else:
+            code_field = """
     <label for="code">Access code</label>
     <input id="code" name="code" required autocomplete="off"
            placeholder="from your instructor" maxlength="40">"""
