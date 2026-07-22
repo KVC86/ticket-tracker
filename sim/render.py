@@ -11,6 +11,7 @@ scenario JSON, so they are escaped exactly like user input.
 
 import html
 import json
+import urllib.parse
 from datetime import datetime, timezone
 
 from . import grading, kb, scenarios, tenant
@@ -654,17 +655,161 @@ def render_history(ctx: dict, rows) -> str:
 
 def render_leaderboard(ctx: dict, rows) -> str:
     trs = "".join(
-        f"<tr><td>{i + 1}</td><td><strong>{e(r['learner'])}</strong></td>"
-        f"<td>{r['solved']}</td><td>{r['avg_score']}</td><td>{r['best']:.0f}</td></tr>"
+        f'<tr><td>{i + 1}</td>'
+        f'<td><a class="analyst-link" href="/analyst?name={urllib.parse.quote(r["learner"])}">'
+        f'<strong>{e(r["learner"])}</strong></a></td>'
+        f"<td>{r['solved']}</td><td>{r['avg_score']}</td><td>{r['best']:.0f}</td>"
+        f"<td class='muted small'>{e((r['last_at'] or '')[:10])}</td>"
+        f'<td><a class="btn small ghost" '
+        f'href="/analyst?name={urllib.parse.quote(r["learner"])}">Feedback</a></td></tr>'
         for i, r in enumerate(rows))
     table = (f'<div class="table-wrap"><table><thead><tr><th>#</th><th>Analyst</th>'
-             f"<th>Tickets closed</th><th>Average</th><th>Best</th></tr></thead>"
-             f"<tbody>{trs}</tbody></table></div>") if rows else \
+             f"<th>Closed</th><th>Average</th><th>Best</th><th>Last</th><th></th>"
+             f"</tr></thead><tbody>{trs}</tbody></table></div>") if rows else \
         '<p class="empty">Nobody has completed a ticket yet.</p>'
     body = f"""
-<div class="page-head"><div><p class="eyebrow">Cohort</p><h1>Leaderboard</h1></div></div>
+<div class="page-head">
+  <div><p class="eyebrow">Cohort</p><h1>Leaderboard</h1>
+  <p class="muted">Select an analyst to see how each score was reached.</p></div>
+</div>
 {table}"""
     return page("Leaderboard", body, dict(ctx, nav="board"))
+
+
+def _dimension_averages(dimensions) -> str:
+    out = []
+    for d in dimensions:
+        pct = d["average"] / 5 * 100
+        tone = "ok" if d["average"] >= 4 else ("warn" if d["average"] >= 2.5 else "bad")
+        out.append(f"""
+        <div class="dim">
+          <div class="dim-head"><strong>{e(d['label'])}</strong>
+            <span class="score {tone}">{d['average']}<span class="of">/5</span></span></div>
+          <div class="bar"><span class="fill {tone}" style="width:{pct:.0f}%"></span></div>
+          <p class="dim-comment muted">{e(d['blurb'])}</p>
+        </div>""")
+    return "".join(out)
+
+
+def _attempt_feedback(row, scenario) -> str:
+    """One assessed ticket, expanded: the score, why, and the coaching."""
+    feedback = json.loads(row["feedback"] or "{}")
+    dimensions = json.loads(row["dimensions"] or "[]")
+    tone = "ok" if row["overall"] >= 70 else ("warn" if row["overall"] >= 50 else "bad")
+    title = scenario["title"] if scenario else row["scenario_id"]
+
+    chips = "".join(
+        f'<span class="chip {"ok" if d["score"] >= 4 else ("warn" if d["score"] >= 2.5 else "off")}"'
+        f' title="{e(d["blurb"])}">{e(d["label"])} {d["score"]}</span>'
+        for d in dimensions)
+
+    source = ("Reviewed by " + e(row["model"])) if row["source"] == "ai" \
+        else "Scored by the built-in rubric"
+    hints = (f" · {row['hints_used']} hint{'s' if row['hints_used'] != 1 else ''} used"
+             if row["hints_used"] else "")
+
+    senior = feedback.get("senior_approach")
+    return f"""
+    <details class="attempt">
+      <summary>
+        <span class="score {tone}">{row['overall']:.0f}</span>
+        <span class="attempt-title">{e(title)}</span>
+        <span class="pill ghost tiny">{e(row['verdict'])}</span>
+        <span class="muted small">{e((row['submitted_at'] or '')[:10])}</span>
+      </summary>
+      <div class="attempt-body">
+        <p class="muted small">{e(row['ticket_no'])} · {source}{hints}</p>
+        <div class="chips">{chips}</div>
+        <p class="lede">{e(feedback.get('summary', ''))}</p>
+        {_bullets("What they did well", feedback.get("strengths"), "good")}
+        {_bullets("What they missed", feedback.get("missed"), "bad")}
+        {_bullets("Practice notes", feedback.get("notes"), "warn")}
+        {f'<div class="fb"><h3>How a senior would have worked it</h3><p>{e(senior)}</p></div>'
+         if senior else ''}
+        {_bullets("Areas to improve", feedback.get("next_steps"))}
+      </div>
+    </details>"""
+
+
+def render_analyst(ctx: dict, name: str, summary: dict, rows,
+                   activity: dict, scenario_for, restricted: bool = False) -> str:
+    if not summary.get("count"):
+        body = f"""
+<div class="page-head"><div><p class="eyebrow">Analyst</p><h1>{e(name)}</h1></div>
+  <a class="btn small ghost" href="/leaderboard">← Leaderboard</a></div>
+<p class="empty">No assessed attempts yet.</p>"""
+        return page(name, body, dict(ctx, nav="board"))
+
+    tone = "ok" if summary["average"] >= 70 else \
+        ("warn" if summary["average"] >= 50 else "bad")
+
+    if restricted:
+        detail = alert("warn",
+                       "Detailed feedback for this analyst is private. Scores and "
+                       "rankings are shown; the written assessment is visible only "
+                       "to them.")
+    else:
+        attempts = "".join(_attempt_feedback(r, scenario_for(r["scenario_id"]))
+                           for r in rows)
+        detail = f"""
+<section class="panel">
+  <div class="panel-head"><h2>Ticket by ticket</h2>
+    <span class="muted small">Select a ticket to read the full assessment</span></div>
+  {attempts}
+</section>"""
+
+    gaps = summary["recurring_gaps"]
+    gap_html = ("".join(
+        f'<li>{e(g["text"])} <span class="pill ghost tiny">{g["times"]}×</span></li>'
+        for g in gaps)) if gaps else \
+        '<li class="muted">No gap has recurred across attempts.</li>'
+
+    body = f"""
+<div class="page-head">
+  <div><p class="eyebrow">Analyst</p><h1>{e(name)}</h1>
+    <p class="muted">{e(summary['headline'])}</p></div>
+  <a class="btn small ghost" href="/leaderboard">← Leaderboard</a>
+</div>
+
+<div class="report-head {tone}">
+  <div class="stat-row">
+    <div class="stat"><span class="num">{summary['average']:.0f}</span>
+      <span class="label">Average</span></div>
+    <div class="stat"><span class="num">{summary['count']}</span>
+      <span class="label">Closed</span></div>
+    <div class="stat"><span class="num">{summary['best']:.0f}</span>
+      <span class="label">Best</span></div>
+    <div class="stat"><span class="num">{summary['worst']:.0f}</span>
+      <span class="label">Lowest</span></div>
+    <div class="stat"><span class="num">{activity['actions']}</span>
+      <span class="label">Actions run</span></div>
+    <div class="stat"><span class="num">{activity['questions']}</span>
+      <span class="label">Questions asked</span></div>
+  </div>
+</div>
+
+<div class="report-grid">
+  <section class="panel">
+    <div class="panel-head"><h2>Where the score comes from</h2>
+      <span class="muted small">Averaged across {summary['count']} ticket(s)</span></div>
+    {_dimension_averages(summary['dimensions'])}
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Coaching picture</h2></div>
+    <div class="fb"><h3>Trend</h3><p>{e(summary['trend'])}</p></div>
+    <div class="fb good"><h3>Strongest</h3>
+      <p>{e(summary['strongest']['label'])} — {summary['strongest']['average']}/5.
+      {e(summary['strongest']['blurb'])}</p></div>
+    <div class="fb bad"><h3>Needs most work</h3>
+      <p>{e(summary['weakest']['label'])} — {summary['weakest']['average']}/5.
+      {e(summary['weakest']['blurb'])}</p></div>
+    <div class="fb warn"><h3>Recurring gaps</h3><ul>{gap_html}</ul></div>
+  </section>
+</div>
+
+{detail}"""
+    return page(name, body, dict(ctx, nav="board"))
 
 
 def render_kb_index(ctx: dict, query: str, results) -> str:

@@ -11,6 +11,7 @@ The AI layer is not exercised here — it is optional by design, and every path
 through it falls back to the rubric these tests pin down.
 """
 
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -238,6 +239,67 @@ class GradingTests(unittest.TestCase):
 
     def test_weights_sum_to_one_hundred(self):
         self.assertEqual(sum(d["weight"] for d in grading.DIMENSIONS), 100)
+
+
+class AnalystProfileTests(unittest.TestCase):
+    """The aggregate view behind the leaderboard's per-analyst feedback."""
+
+    def attempt(self, overall, dims, missed=(), strengths=()):
+        return Row(
+            overall=overall,
+            dimensions=json.dumps([
+                {"id": k, "label": grading.DIMENSION_BY_ID[k]["label"],
+                 "score": v, "weight": grading.DIMENSION_BY_ID[k]["weight"]}
+                for k, v in dims.items()]),
+            feedback=json.dumps({"missed": list(missed),
+                                 "strengths": list(strengths)}))
+
+    def test_empty_history(self):
+        self.assertEqual(grading.profile([])["count"], 0)
+
+    def test_identifies_weakest_and_strongest_dimensions(self):
+        rows = [
+            self.attempt(70, {"investigation": 5, "safety": 1, "root_cause": 4}),
+            self.attempt(60, {"investigation": 4, "safety": 2, "root_cause": 4}),
+        ]
+        summary = grading.profile(rows)
+        self.assertEqual(summary["count"], 2)
+        self.assertEqual(summary["weakest"]["id"], "safety")
+        self.assertEqual(summary["strongest"]["id"], "investigation")
+        self.assertEqual(summary["weakest"]["average"], 1.5)
+        self.assertEqual(summary["average"], 65.0)
+
+    def test_recurring_gaps_need_more_than_one_occurrence(self):
+        rows = [
+            self.attempt(50, {"safety": 2},
+                         missed=["Microsoft Entra ID → User properties: matters here",
+                                 "One-off thing: only once"]),
+            self.attempt(55, {"safety": 3},
+                         missed=["Microsoft Entra ID → User properties: matters there"]),
+        ]
+        gaps = grading.profile(rows)["recurring_gaps"]
+        self.assertEqual(len(gaps), 1)
+        self.assertIn("User properties", gaps[0]["text"])
+        self.assertEqual(gaps[0]["times"], 2)
+
+    def test_trend_needs_four_attempts(self):
+        few = [self.attempt(50, {"safety": 3}) for _ in range(3)]
+        self.assertIn("not enough", grading.profile(few)["trend"])
+
+    def test_trend_detects_improvement(self):
+        # Rows arrive newest-first, so the strong scores lead.
+        rows = ([self.attempt(90, {"safety": 5}) for _ in range(2)] +
+                [self.attempt(50, {"safety": 2}) for _ in range(2)])
+        self.assertIn("improving", grading.profile(rows)["trend"])
+
+    def test_trend_detects_slipping(self):
+        rows = ([self.attempt(50, {"safety": 2}) for _ in range(2)] +
+                [self.attempt(90, {"safety": 5}) for _ in range(2)])
+        self.assertIn("slipping", grading.profile(rows)["trend"])
+
+    def test_headline_names_the_weak_dimension(self):
+        rows = [self.attempt(60, {"investigation": 5, "safety": 1})]
+        self.assertIn("safety", grading.profile(rows)["headline"].lower())
 
 
 class KnowledgeBaseTests(unittest.TestCase):

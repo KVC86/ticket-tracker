@@ -269,8 +269,51 @@ def leaderboard(limit: int = 25) -> list:
             """SELECT a.learner,
                       COUNT(e.attempt_id) AS solved,
                       ROUND(AVG(e.overall), 1) AS avg_score,
-                      MAX(e.overall) AS best
+                      MAX(e.overall) AS best,
+                      MAX(a.submitted_at) AS last_at
                FROM attempts a JOIN evaluations e ON e.attempt_id = a.id
                GROUP BY a.learner ORDER BY avg_score DESC, solved DESC LIMIT ?""",
             (limit,),
         ).fetchall())
+
+
+def graded_attempts_for(learner: str) -> list:
+    """Every assessed attempt by one analyst, newest first, with its feedback.
+
+    The leaderboard summarises; this is what the profile page reads to explain
+    a score rather than just report it.
+    """
+    with connect() as conn:
+        return list(conn.execute(
+            """SELECT a.id, a.ticket_no, a.scenario_id, a.started_at,
+                      a.submitted_at, a.hints_used,
+                      e.overall, e.verdict, e.dimensions, e.feedback,
+                      e.source, e.model,
+                      s.diagnosis, s.root_cause, s.resolution, s.customer_reply
+               FROM attempts a
+               JOIN evaluations e ON e.attempt_id = a.id
+               LEFT JOIN submissions s ON s.attempt_id = a.id
+               WHERE a.learner = ?
+               ORDER BY a.submitted_at DESC, a.id DESC""",
+            (learner,),
+        ).fetchall())
+
+
+def action_counts_for(learner: str) -> dict:
+    """How much investigating this analyst does, across all their attempts."""
+    with connect() as conn:
+        row = conn.execute(
+            """SELECT COUNT(*) AS actions,
+                      COUNT(DISTINCT c.attempt_id) AS attempts
+               FROM actions c JOIN attempts a ON a.id = c.attempt_id
+               WHERE a.learner = ?""",
+            (learner,),
+        ).fetchone()
+        messages = conn.execute(
+            """SELECT COUNT(*) AS n FROM messages m
+               JOIN attempts a ON a.id = m.attempt_id
+               WHERE a.learner = ? AND m.role = 'learner'""",
+            (learner,),
+        ).fetchone()
+    return {"actions": row["actions"], "attempts": row["attempts"],
+            "questions": messages["n"]}

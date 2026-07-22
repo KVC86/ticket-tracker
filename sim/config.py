@@ -42,5 +42,15 @@ MAX_AI_CALLS_PER_ATTEMPT = int(os.environ.get("SIM_MAX_AI_CALLS_PER_ATTEMPT", "4
 MAX_AI_CALLS_PER_IP_DAY = int(os.environ.get("SIM_MAX_AI_CALLS_PER_IP_DAY", "300"))
 
 
+# --- Visibility -------------------------------------------------------------
+# Analyst profiles show detailed feedback — including what someone missed and
+# where they need to improve. That is the point in a cohort, where comparing
+# notes is how people learn. Set SIM_PRIVATE_FEEDBACK=1 to restrict each
+# profile's detail to the analyst themselves; scores and rankings stay public
+# either way.
+PRIVATE_FEEDBACK = os.environ.get("SIM_PRIVATE_FEEDBACK", "").strip().lower() \
+    in ("1", "true", "yes")
+
+
 def ai_enabled() -> bool:
     return bool(ANTHROPIC_API_KEY)

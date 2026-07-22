@@ -200,6 +200,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path == "/leaderboard":
             return self.send_html(render.render_leaderboard(ctx, db.leaderboard()))
 
+        if path == "/analyst":
+            name = q.get("name", "").strip()
+            if not name:
+                return self.redirect("/leaderboard")
+            rows = db.graded_attempts_for(name)
+            # Written feedback can be restricted to its owner; scores never are.
+            restricted = (config.PRIVATE_FEEDBACK
+                          and name != learner and not ctx["instructor"])
+            return self.send_html(render.render_analyst(
+                ctx, name, grading.profile(rows), rows,
+                db.action_counts_for(name), scenarios.get, restricted))
+
         if path == "/kb":
             article_id = q.get("article", "")
             if article_id:

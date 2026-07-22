@@ -78,6 +78,24 @@ reads the reasoning but should not be the sole authority on what was done.
 
 Hints cost 3 points each, capped at 12.
 
+## Analyst profiles
+
+Every name on the leaderboard links to a profile that explains the score rather
+than just reporting it:
+
+- **Where the score comes from** — each dimension averaged across all their
+  tickets, so a persistent weakness stands out from one bad afternoon.
+- **Coaching picture** — strongest and weakest dimension, whether scores are
+  improving or slipping, and gaps that have recurred across more than one
+  ticket (a one-off is noise; the third time is a pattern).
+- **Ticket by ticket** — every assessed attempt, expandable to the full
+  assessment: what they did well, what they missed, practice notes, how a
+  senior would have worked it, and what to improve next.
+
+By default this is visible to everyone, which is the point in a cohort — people
+learn from reading each other's reviews. Set `SIM_PRIVATE_FEEDBACK=1` to limit
+the written detail to the analyst themselves; scores and rankings remain public.
+
 **Without an API key the simulator still works end to end.** Assessment runs on
 the rubric alone, hints fall back to scenario-authored ones, and the requester
 chat is disabled with an explanation. The same fallback covers API errors and
@@ -109,6 +127,7 @@ Knowledge base articles are Markdown with a small frontmatter block in `kb/`.
 | `SIM_ACCESS_CODE` | — | Shared code required to start. **Set this on anything internet-facing** |
 | `SIM_MAX_AI_CALLS_PER_ATTEMPT` | `40` | Per-attempt spend guard |
 | `SIM_MAX_AI_CALLS_PER_IP_DAY` | `300` | Per-address daily spend guard |
+| `SIM_PRIVATE_FEEDBACK` | unset | Restrict written feedback on an analyst profile to that analyst. Scores and rankings stay public either way |
 | `TICKET_ADMIN_PASSWORD` | `admin` | Instructor password |
 
 > **If you deploy this publicly with an API key set, set `SIM_ACCESS_CODE` too.**

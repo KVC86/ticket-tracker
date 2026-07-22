@@ -10,7 +10,9 @@ Scoring what the learner *did*, not only what they *wrote*, is the point: on a
 real service desk nobody grades your prose, they look at the audit log.
 """
 
+import json
 import re
+from collections import Counter, defaultdict
 
 from . import tenant
 
@@ -192,6 +194,102 @@ def score(scenario: dict, action_rows, submission: dict,
     }
 
 
+def profile(rows) -> dict:
+    """Aggregate an analyst's graded attempts into a coaching picture.
+
+    One report tells you how a ticket went. What a reviewer actually wants is
+    the pattern across tickets: which dimension is consistently weakest, which
+    gaps keep recurring, and whether the scores are moving. `rows` are the
+    `graded_attempts_for` records; `dimensions` and `feedback` arrive as JSON
+    strings straight from the database.
+    """
+    attempts = []
+    for row in rows:
+        attempts.append({
+            "overall": row["overall"],
+            "dimensions": json.loads(row["dimensions"] or "[]"),
+            "feedback": json.loads(row["feedback"] or "{}"),
+        })
+    if not attempts:
+        return {"count": 0}
+
+    scores = [a["overall"] for a in attempts]
+
+    # Per-dimension averages, so a persistent weakness stands out from one bad day.
+    totals, counts, labels = defaultdict(float), Counter(), {}
+    for a in attempts:
+        for d in a["dimensions"]:
+            totals[d["id"]] += d["score"]
+            counts[d["id"]] += 1
+            labels[d["id"]] = d["label"]
+    averages = [{
+        "id": key,
+        "label": labels[key],
+        "average": round(totals[key] / counts[key], 1),
+        "blurb": DIMENSION_BY_ID[key]["blurb"] if key in DIMENSION_BY_ID else "",
+    } for key in totals]
+    averages.sort(key=lambda d: d["average"])
+
+    # Gaps the analyst has hit more than once are worth coaching; one-offs are noise.
+    gap_counts = Counter()
+    for a in attempts:
+        for item in a["feedback"].get("missed", []):
+            gap_counts[_gap_key(item)] += 1
+    recurring = [{"text": text, "times": n}
+                 for text, n in gap_counts.most_common() if n > 1]
+
+    # Trend: compare the older half against the newer half. Needs at least four
+    # attempts before it means anything.
+    trend = "not enough attempts yet"
+    if len(scores) >= 4:
+        half = len(scores) // 2
+        newer = sum(scores[:half]) / half            # rows are newest first
+        older = sum(scores[half:]) / (len(scores) - half)
+        delta = newer - older
+        if delta >= 5:
+            trend = (f"improving — recent tickets score {delta:.0f} points higher "
+                     f"on average than earlier ones")
+        elif delta <= -5:
+            trend = (f"slipping — recent tickets score {abs(delta):.0f} points lower "
+                     f"on average than earlier ones")
+        else:
+            trend = "steady across attempts"
+
+    return {
+        "count": len(attempts),
+        "average": round(sum(scores) / len(scores), 1),
+        "best": max(scores),
+        "worst": min(scores),
+        "trend": trend,
+        "dimensions": averages,
+        "weakest": averages[0] if averages else None,
+        "strongest": averages[-1] if averages else None,
+        "recurring_gaps": recurring[:5],
+        "headline": _headline(averages, sum(scores) / len(scores)),
+    }
+
+
+def _gap_key(text: str) -> str:
+    """Collapse near-identical gap wordings so repeats actually group.
+
+    The rubric phrases a missed action as "Console → Action: why it mattered";
+    the reason varies with the scenario, the action does not.
+    """
+    return text.split(":")[0].strip() if ":" in text else text.strip()
+
+
+def _headline(averages, mean: float) -> str:
+    if not averages:
+        return "No assessed attempts yet."
+    weakest, strongest = averages[0], averages[-1]
+    if weakest["average"] >= 4:
+        return (f"Consistently strong across the board, averaging {mean:.0f}. "
+                f"{strongest['label']} is the standout.")
+    return (f"Averaging {mean:.0f}. Strongest on {strongest['label'].lower()} "
+            f"({strongest['average']}/5), weakest on {weakest['label'].lower()} "
+            f"({weakest['average']}/5) — that is where coaching pays back most.")
+
+
 def verdict_for(overall: float) -> str:
     if overall >= 85:
         return "Exceeds expectations"
@@ -209,8 +307,11 @@ def _summary(overall: float, scenario: dict) -> str:
     if overall >= 70:
         return ("Solid work with gaps. The ticket would have closed, but a "
                 "reviewer would have notes.")
+    # Scenario root causes are written as full sentences, so trim the final stop
+    # before continuing ours.
+    cause = scenario["root_cause"].rstrip().rstrip(".")
     if overall >= 50:
-        return ("Partly there. The root cause was " + scenario["root_cause"] +
+        return ("Partly there. The root cause was " + cause +
                 " — compare that against what you concluded.")
-    return ("This one got away. The root cause was " + scenario["root_cause"] +
+    return ("This one got away. The root cause was " + cause +
             ". Work through the linked articles and try it again.")

@@ -715,6 +715,56 @@ pre.log, pre.code {
 .fb.bad  li::marker { color: var(--bad); }
 .fb.warn li::marker { color: var(--warn); }
 
+/* --- Analyst profile ---------------------------------------------------- */
+.analyst-link { color: inherit; }
+.analyst-link:hover { color: var(--accent); }
+
+.stat-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.75rem;
+    width: 100%;
+}
+.stat { display: flex; flex-direction: column; }
+.stat .num { font-family: var(--display); font-size: 2rem; font-weight: 700; line-height: 1; }
+.stat .label {
+    font-family: var(--display);
+    text-transform: uppercase;
+    letter-spacing: .1em;
+    font-size: .64rem;
+    color: var(--muted);
+    margin-top: .25rem;
+}
+
+.chips { display: flex; flex-wrap: wrap; gap: .3rem; margin: .5rem 0 .9rem; }
+
+.attempt {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    margin-bottom: .6rem;
+    background: var(--surface);
+}
+.attempt > summary {
+    cursor: pointer;
+    padding: .7rem .9rem;
+    display: flex;
+    align-items: center;
+    gap: .7rem;
+    flex-wrap: wrap;
+    border-radius: var(--radius);
+}
+.attempt > summary:hover { background: var(--surface-2); }
+.attempt > summary .score {
+    font-family: var(--display);
+    font-weight: 700;
+    font-size: 1.15rem;
+    min-width: 2.2rem;
+}
+.attempt-title { font-weight: 600; flex: 1; min-width: 12rem; }
+.attempt-body { padding: 0 .9rem 1rem; border-top: 1px solid var(--line); padding-top: .9rem; }
+.attempt-body .lede { font-size: .95rem; }
+.attempt-body .fb { margin-bottom: .9rem; }
+
 /* --- Responsive --------------------------------------------------------- */
 @media (max-width: 960px) {
     .workspace { grid-template-columns: 1fr; }
