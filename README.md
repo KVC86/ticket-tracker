@@ -25,8 +25,11 @@ Optional, for the AI features:
 
 ```bash
 pip install -r requirements.txt
-export ANTHROPIC_API_KEY=sk-ant-...       # PowerShell: $env:ANTHROPIC_API_KEY="..."
+export OPENAI_API_KEY=sk-...              # PowerShell: $env:OPENAI_API_KEY="..."
 ```
+
+The default provider is OpenAI. To use Claude instead, set
+`SIM_PROVIDER=anthropic` and supply `ANTHROPIC_API_KEY`.
 
 ## What a learner does
 
@@ -57,11 +60,12 @@ Two scorers, deliberately:
   fixed, whether anything forbidden was done, whether production was changed
   before evidence was gathered, whether the written answer names the root cause.
   This always runs.
-- **The reviewer** (`sim/ai.py`) is Claude, prompted as a principal M365 support
-  engineer and given the scenario's ground truth — root cause, expected actions,
-  red herrings — so its feedback is grounded rather than invented. It reads the
-  action log as the source of truth about what happened and the write-up as the
-  learner's reasoning, and it says so when the two disagree.
+- **The reviewer** (`sim/ai.py`) is a language model prompted as a principal
+  M365 support engineer and given the scenario's ground truth — root cause,
+  expected actions, red herrings — so its feedback is grounded rather than
+  invented. It reads the action log as the source of truth about what happened
+  and the write-up as the learner's reasoning, and it says so when the two
+  disagree.
 
 The final score is the average of the two per dimension. Neither alone is right:
 the rubric knows what was clicked but not whether the reasoning held; the model
@@ -101,6 +105,22 @@ the rubric alone, hints fall back to scenario-authored ones, and the requester
 chat is disabled with an explanation. The same fallback covers API errors and
 rate limits — a broken key never produces a broken app.
 
+### Swapping the provider
+
+`sim/llm.py` is the only file that knows any vendor's API exists. It exposes one
+call — send a system prompt and a conversation, optionally demand a JSON shape,
+get text and a token count — and each provider adapts its own SDK to that. So
+switching backends is an environment variable, and the same attempt can be
+scored by two different models for comparison:
+
+```bash
+SIM_PROVIDER=openai    OPENAI_API_KEY=sk-...      python app.py
+SIM_PROVIDER=anthropic ANTHROPIC_API_KEY=sk-ant-... python app.py
+```
+
+Adding a third provider means implementing `complete()` on a new class and
+registering it — no changes to the prompts, the scoring, or the routes.
+
 ## Adding a scenario
 
 A scenario is one JSON file in `scenarios/`. No code changes.
@@ -122,8 +142,11 @@ Knowledge base articles are Markdown with a small frontmatter block in `kb/`.
 | Variable | Default | Purpose |
 |---|---|---|
 | `TICKET_HOST` | `127.0.0.1` | Bind address. `0.0.0.0` serves the local network |
-| `ANTHROPIC_API_KEY` | — | Enables assessment coaching, requester chat and hints |
-| `SIM_MODEL` | `claude-opus-4-8` | Assessment and roleplay model |
+| `SIM_PROVIDER` | `openai` | Which backend to use: `openai` or `anthropic` |
+| `OPENAI_API_KEY` | — | Enables assessment coaching, requester chat and hints (OpenAI) |
+| `ANTHROPIC_API_KEY` | — | The same, when `SIM_PROVIDER=anthropic` |
+| `SIM_MODEL` | `gpt-5.6` | Assessment model. Quality matters more than speed — it runs once per attempt |
+| `SIM_CHAT_MODEL` | `gpt-5.6-terra` | Requester chat and hints. Runs on every message, so latency is what the learner feels |
 | `SIM_ACCESS_CODE` | — | Shared code required to start. **Set this on anything internet-facing** |
 | `SIM_MAX_AI_CALLS_PER_ATTEMPT` | `40` | Per-attempt spend guard |
 | `SIM_MAX_AI_CALLS_PER_IP_DAY` | `300` | Per-address daily spend guard |

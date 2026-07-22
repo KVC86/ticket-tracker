@@ -1,6 +1,7 @@
 """The AI layer: assessment, end-user roleplay, and hints.
 
-Three calls, all against Claude:
+Three calls, made through `llm` so the provider (OpenAI or Anthropic) is a
+configuration choice rather than a code change:
 
     assess()        grades a submitted attempt against M365 support standards
     reply_as_user() plays the requester in chat, withholding what wasn't asked
@@ -20,15 +21,7 @@ import threading
 from collections import defaultdict
 from datetime import date
 
-from . import config, grading, tenant
-
-try:  # The SDK is the project's only dependency; without it we simply run offline.
-    import anthropic
-except ImportError:  # pragma: no cover - exercised only on a bare install
-    anthropic = None
-
-_client = None
-_client_lock = threading.Lock()
+from . import config, grading, llm, tenant
 
 # Spend guards. In-memory and reset on restart, which is the right lifetime for
 # a training box — the goal is to bound a runaway loop or a stranger who found
@@ -39,34 +32,12 @@ _ip_day = date.today()
 _counter_lock = threading.Lock()
 
 
-class AIUnavailable(RuntimeError):
-    """Raised when an AI call cannot be made. Callers fall back to the rubric."""
+# The provider layer raises LLMError for every failure mode; callers of this
+# module only ever need to catch one exception type, so alias it.
+AIUnavailable = llm.LLMError
 
-
-def available() -> bool:
-    return bool(anthropic) and config.ai_enabled()
-
-
-def status() -> dict:
-    if not config.ai_enabled():
-        return {"ok": False, "reason": "no-key",
-                "detail": "ANTHROPIC_API_KEY is not set — assessment runs on the "
-                          "built-in rubric and the requester chat is disabled."}
-    if not anthropic:
-        return {"ok": False, "reason": "no-sdk",
-                "detail": "The anthropic package is not installed. "
-                          "Run: pip install -r requirements.txt"}
-    return {"ok": True, "reason": "ready", "detail": f"Assessment model: {config.MODEL}"}
-
-
-def _get_client():
-    global _client
-    if not available():
-        raise AIUnavailable(status()["detail"])
-    with _client_lock:
-        if _client is None:
-            _client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY)
-    return _client
+available = llm.available
+status = llm.status
 
 
 def check_budget(attempt_id: int, ip: str) -> None:
@@ -94,9 +65,9 @@ def _record(attempt_id: int, ip: str) -> None:
 # --------------------------------------------------------------------------- #
 #  Standards prompt
 # --------------------------------------------------------------------------- #
-# Stable across every request, so it sits first and carries the cache
-# breakpoint. Note Opus 4.8 will not cache a prefix under 4096 tokens — check
-# usage.cache_read_input_tokens rather than assuming this is being reused.
+# Stable across every request, which is what makes it cacheable: OpenAI caches
+# long prefixes automatically, and the Anthropic adapter marks it explicitly.
+# Check `cached_input_tokens` in the stored usage rather than assuming a hit.
 M365_STANDARDS = """\
 You are a principal Microsoft 365 support engineer who reviews the work of \
 service desk analysts. You have run tier-2 and tier-3 escalation queues for \
@@ -261,7 +232,6 @@ def assess(scenario: dict, action_rows, message_rows, submission: dict,
     """Grade a submitted attempt. Raises AIUnavailable if the caller should
     fall back to the rubric evaluation it already computed."""
     check_budget(attempt_id, ip)
-    client = _get_client()
 
     log = tenant.summarize_actions(action_rows) or ["(no actions were taken)"]
     transcript = [f"{'Analyst' if m['role'] == 'learner' else 'Requester'}: {m['body']}"
@@ -300,35 +270,19 @@ judging quality of reasoning, correctness, and safety.
 
 Assess this attempt now."""
 
-    response = client.messages.create(
-        model=config.MODEL,
+    data, usage = llm.complete_json(
+        M365_STANDARDS,
+        [{"role": "user", "content": user_turn}],
+        schema=_ASSESSMENT_SCHEMA,
+        effort="high",
         max_tokens=16000,
-        thinking={"type": "adaptive"},
-        output_config={
-            "effort": "high",
-            "format": {"type": "json_schema", "schema": _ASSESSMENT_SCHEMA},
-        },
-        system=[{"type": "text", "text": M365_STANDARDS,
-                 "cache_control": {"type": "ephemeral"}}],
-        messages=[{"role": "user", "content": user_turn}],
+        model=config.MODEL,
     )
     _record(attempt_id, ip)
-
-    if response.stop_reason == "refusal":
-        raise AIUnavailable("The assessment model declined this request.")
-
-    data = json.loads(_text_of(response))
-    return _merge(rubric, data, response)
+    return _merge(rubric, data, usage)
 
 
-def _text_of(response) -> str:
-    for block in response.content:
-        if block.type == "text":
-            return block.text
-    raise AIUnavailable("The model returned no text content.")
-
-
-def _merge(rubric: dict, data: dict, response) -> dict:
+def _merge(rubric: dict, data: dict, usage: dict) -> dict:
     """Blend the model's judgement with the mechanical score.
 
     Neither alone is right: the rubric knows what was clicked but not whether
@@ -353,7 +307,6 @@ def _merge(rubric: dict, data: dict, response) -> dict:
         ))
 
     overall = sum(d["score"] / 5 * d["weight"] for d in dimensions)
-    usage = getattr(response, "usage", None)
     return {
         "overall": round(overall, 1),
         "verdict": grading.verdict_for(overall),
@@ -368,12 +321,7 @@ def _merge(rubric: dict, data: dict, response) -> dict:
         },
         "source": "ai",
         "model": config.MODEL,
-        "usage": {
-            "input_tokens": getattr(usage, "input_tokens", 0),
-            "output_tokens": getattr(usage, "output_tokens", 0),
-            "cache_read_input_tokens": getattr(usage, "cache_read_input_tokens", 0),
-            "cache_creation_input_tokens": getattr(usage, "cache_creation_input_tokens", 0),
-        } if usage else {},
+        "usage": usage or {},
     }
 
 
@@ -397,7 +345,6 @@ def reply_as_user(scenario: dict, message_rows, learner_message: str,
                   revealed: list, attempt_id: int, ip: str, minutes: float):
     """Play the requester. Returns (reply_text, newly_revealed_fact_ids)."""
     check_budget(attempt_id, ip)
-    client = _get_client()
 
     req = scenario["requester"]
     facts = "\n".join(
@@ -442,21 +389,17 @@ Report in `revealed` the IDs of any hidden facts your reply actually disclosed."
                 "content": m["body"]} for m in message_rows]
     history.append({"role": "user", "content": learner_message})
 
-    response = client.messages.create(
-        model=config.MODEL,
+    # Low effort and the faster model: this runs on every chat message, so
+    # latency is what the learner actually feels.
+    data, _ = llm.complete_json(
+        system, history,
+        schema=_CHAT_SCHEMA,
+        effort="low",
         max_tokens=2000,
-        thinking={"type": "adaptive"},
-        output_config={"effort": "low",
-                       "format": {"type": "json_schema", "schema": _CHAT_SCHEMA}},
-        system=[{"type": "text", "text": system}],
-        messages=history,
+        model=config.CHAT_MODEL,
     )
     _record(attempt_id, ip)
 
-    if response.stop_reason == "refusal":
-        raise AIUnavailable("The requester could not respond to that.")
-
-    data = json.loads(_text_of(response))
     known = {f["id"] for f in scenario["hidden_facts"]}
     fresh = [f for f in data.get("revealed", []) if f in known and f not in revealed]
     return data.get("reply", ""), fresh
@@ -467,30 +410,25 @@ Report in `revealed` the IDs of any hidden facts your reply actually disclosed."
 # --------------------------------------------------------------------------- #
 def hint(scenario: dict, action_rows, attempt_id: int, ip: str) -> str:
     check_budget(attempt_id, ip)
-    client = _get_client()
 
     log = tenant.summarize_actions(action_rows) or ["(nothing yet)"]
-    response = client.messages.create(
-        model=config.MODEL,
+    text, _ = llm.complete(
+        "You are a patient senior M365 engineer looking over a trainee's "
+        "shoulder. Give exactly one nudge: name the direction to look or "
+        "the question to ask next. Never state the root cause, never name "
+        "the fix. Two sentences maximum. No preamble.",
+        [{"role": "user", "content":
+          f"Ticket: {scenario['description']}\n\n"
+          f"Ground truth (do NOT reveal): {scenario['root_cause']}\n\n"
+          f"What they have done so far:\n" +
+          "\n".join(f"- {line}" for line in log) +
+          "\n\nGive them one nudge."}],
+        effort="low",
         max_tokens=1000,
-        thinking={"type": "adaptive"},
-        output_config={"effort": "low"},
-        system=[{"type": "text", "text":
-                 "You are a patient senior M365 engineer looking over a trainee's "
-                 "shoulder. Give exactly one nudge: name the direction to look or "
-                 "the question to ask next. Never state the root cause, never name "
-                 "the fix. Two sentences maximum. No preamble."}],
-        messages=[{"role": "user", "content":
-                   f"Ticket: {scenario['description']}\n\n"
-                   f"Ground truth (do NOT reveal): {scenario['root_cause']}\n\n"
-                   f"What they have done so far:\n" +
-                   "\n".join(f"- {line}" for line in log) +
-                   "\n\nGive them one nudge."}],
+        model=config.CHAT_MODEL,
     )
     _record(attempt_id, ip)
-    if response.stop_reason == "refusal":
-        raise AIUnavailable("No hint available.")
-    return _text_of(response).strip()
+    return text.strip()
 
 
 def static_hint(scenario: dict, index: int) -> str:

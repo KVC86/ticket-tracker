@@ -1,7 +1,12 @@
-# The simulator's only dependency, and only for the AI layer.
+# Only needed for the AI layer, and only the one matching SIM_PROVIDER.
 #
-# Without it (or without ANTHROPIC_API_KEY) the app still runs end to end:
-# assessment falls back to the built-in deterministic rubric and the requester
-# chat is disabled. Everything else — the queue, the admin-center simulation,
-# the knowledge base, scoring, reports — is Python standard library.
+# Without a key (or without these installed) the simulator still runs end to
+# end: assessment falls back to the built-in deterministic rubric, hints come
+# from the scenario files, and the requester chat is disabled with an
+# explanation. Everything else is Python standard library.
+#
+# Default provider is openai. If you set SIM_PROVIDER=anthropic you only need
+# the anthropic package, and vice versa — installing both is fine and lets you
+# switch with an environment variable.
+openai>=1.60
 anthropic>=0.69
