@@ -1,3 +1,12 @@
+# Secrets — real keys and passwords belong in the systemd unit or the shell
+# environment, never in the repo. These patterns stop an accidental commit.
+.env
+*.env
+*.pem
+*.key
+*_rsa
+*_ed25519
+
 # Runtime SQLite database (created automatically on first run)
 simulator.db
 tickets.db
