@@ -122,6 +122,22 @@ class GeneratorReferenceMaterial(unittest.TestCase):
         self.assertIn(difficulty, scenarios.DIFFICULTIES)
         self.assertIn(category, scenarios.categories())
 
+    def test_spread_cycles_all_difficulties_in_a_batch_of_three(self):
+        plan = generate.spread(3)
+        self.assertEqual([d for d, _ in plan], scenarios.DIFFICULTIES)
+        # Every pair is a valid (difficulty, category).
+        for difficulty, category in plan:
+            self.assertIn(difficulty, scenarios.DIFFICULTIES)
+            self.assertIn(category, scenarios.categories())
+
+    def test_spread_honours_a_pinned_difficulty(self):
+        plan = generate.spread(3, difficulty="Advanced")
+        self.assertEqual([d for d, _ in plan], ["Advanced", "Advanced", "Advanced"])
+
+    def test_spread_varies_topic_across_the_batch(self):
+        cats = [c for _, c in generate.spread(3)]
+        self.assertGreater(len(set(cats)), 1)  # not three of the same topic
+
     def test_build_messages_includes_catalog_and_examples(self):
         system, messages = generate.build_messages(
             "Beginner", "Identity & access",

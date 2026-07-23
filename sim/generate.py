@@ -105,6 +105,29 @@ def suggest_coverage() -> tuple:
     return difficulty, category
 
 
+def spread(count: int, difficulty=None, category=None) -> list:
+    """Plan a batch of (difficulty, category) pairs.
+
+    A pinned `difficulty` or `category` is used for every scenario. Anything
+    left to auto is *cycled*, so a multi-scenario run is a genuine spread rather
+    than N copies of the same least-covered slot: difficulty walks
+    Beginner → Intermediate → Advanced, and category walks the known categories
+    ranked least-covered first. That is what makes a monthly batch of 3 come out
+    as one easy, one medium, one hard, across different topics.
+    """
+    live = scenarios.all_scenarios()
+    cat_counts = Counter(s["category"] for s in live)
+    ranked_cats = sorted(scenarios.categories() or ["Identity & access"],
+                         key=lambda c: (cat_counts.get(c, 0), c))
+    plan = []
+    for i in range(count):
+        plan.append((
+            difficulty or scenarios.DIFFICULTIES[i % len(scenarios.DIFFICULTIES)],
+            category or ranked_cats[i % len(ranked_cats)],
+        ))
+    return plan
+
+
 # --------------------------------------------------------------------------- #
 #  Prompt
 # --------------------------------------------------------------------------- #
@@ -310,12 +333,12 @@ def _main(argv) -> int:
         print("AI is not configured: " + llm.status()["detail"])
         return 2
 
+    plan = spread(args.count, args.difficulty, args.category)
     written, failed = 0, 0
-    for n in range(args.count):
-        print(f"\n[{n + 1}/{args.count}] generating "
-              f"({args.difficulty or 'auto'} / {args.category or 'auto'})…")
+    for n, (difficulty, category) in enumerate(plan):
+        print(f"\n[{n + 1}/{len(plan)}] generating ({difficulty} / {category})…")
         scenario, issues = generate_one(
-            difficulty=args.difficulty, category=args.category,
+            difficulty=difficulty, category=category,
             max_repairs=args.repairs)
 
         if issues:
