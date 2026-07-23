@@ -20,10 +20,9 @@ KB_DIR = BASE_DIR / "kb"
 HOST = os.environ.get("TICKET_HOST", "127.0.0.1")
 DEFAULT_PORT = 8000
 
-# --- Roles ------------------------------------------------------------------
-# Learners just enter a display name. The instructor password gates the
-# leaderboard, attempt review, and reset actions.
-INSTRUCTOR_PASSWORD = os.environ.get("TICKET_ADMIN_PASSWORD", "admin")
+# --- Sessions ---------------------------------------------------------------
+# Learners just enter a display name (no roles). The site is otherwise gated by
+# the optional SIM_ACCESS_CODE below.
 COOKIE_NAME = "sim_session"
 
 # How long a learner stays signed in on one device. Sessions are stored in the

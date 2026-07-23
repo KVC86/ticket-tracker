@@ -11,11 +11,15 @@ User=project
 WorkingDirectory=/home/project/ticket-tracker
 ExecStart=/home/project/ticket-tracker/deploy/scenario-generation/generate-scenarios.sh
 
-# The generator needs the same provider credentials as the app. Set them here,
-# or point at the file the main service already uses:
-#   EnvironmentFile=/etc/ticket-tracker.env
-Environment=ANTHROPIC_API_KEY=
-Environment=SIM_PROVIDER=anthropic
+# The generator needs the same provider credentials as the main app — copy the
+# provider vars from ticket-tracker.service and fill the key in on the server
+# only (never commit it). Example for an OpenAI-compatible free tier (Gemini):
+Environment=SIM_OPENAI_COMPATIBLE=gemini
+Environment=SIM_MODEL=gemini-flash-latest
+Environment=OPENAI_API_KEY=
+# For Anthropic instead, drop the three lines above and use:
+#   Environment=SIM_PROVIDER=anthropic
+#   Environment=ANTHROPIC_API_KEY=
 # How many drafts to produce per run.
 Environment=SCENARIO_COUNT=3
 

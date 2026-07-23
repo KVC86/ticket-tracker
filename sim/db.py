@@ -94,7 +94,6 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS sessions (
                 token      TEXT PRIMARY KEY,
                 learner    TEXT    NOT NULL,
-                instructor INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT    NOT NULL,
                 seen_at    TEXT    NOT NULL
             );
@@ -277,13 +276,13 @@ def get_evaluation(attempt_id: int):
 # --------------------------------------------------------------------------- #
 #  Sessions
 # --------------------------------------------------------------------------- #
-def create_session(token: str, learner: str, instructor: bool = False) -> None:
+def create_session(token: str, learner: str) -> None:
     now = now_str()
     with connect() as conn:
         conn.execute(
-            """INSERT INTO sessions (token, learner, instructor, created_at, seen_at)
-               VALUES (?,?,?,?,?)""",
-            (token, learner, int(instructor), now, now),
+            """INSERT INTO sessions (token, learner, created_at, seen_at)
+               VALUES (?,?,?,?)""",
+            (token, learner, now, now),
         )
 
 

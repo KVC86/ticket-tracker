@@ -62,13 +62,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         row = db.get_session(token, config.SESSION_DAYS)
         if row is None:
             return {}
-        return {"learner": row["learner"], "instructor": bool(row["instructor"])}
+        return {"learner": row["learner"]}
 
     def ctx(self) -> dict:
         session = self.session()
-        return {"learner": session.get("learner"),
-                "instructor": session.get("instructor", False),
-                "ai": ai.status()}
+        return {"learner": session.get("learner"), "ai": ai.status()}
 
     def wants_json(self) -> bool:
         return ("application/json" in (self.headers.get("Accept") or "")
@@ -221,7 +219,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.redirect("/")
             attempt_id = int(q.get("id", 0) or 0)
             attempt = db.get_attempt(attempt_id)
-            if not attempt or (attempt["learner"] != learner and not ctx["instructor"]):
+            if not attempt or attempt["learner"] != learner:
                 return self.not_found("That report does not exist, or is not yours.")
             evaluation = db.get_evaluation(attempt_id)
             submission = db.get_submission(attempt_id)
@@ -245,8 +243,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.redirect("/leaderboard")
             rows = db.graded_attempts_for(name)
             # Written feedback can be restricted to its owner; scores never are.
-            restricted = (config.PRIVATE_FEEDBACK
-                          and name != learner and not ctx["instructor"])
+            restricted = config.PRIVATE_FEEDBACK and name != learner
             return self.send_html(render.render_analyst(
                 ctx, name, grading.profile(rows), rows,
                 db.action_counts_for(name), scenarios.get, restricted))

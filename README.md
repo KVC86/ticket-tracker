@@ -206,7 +206,6 @@ live. It needs an API key, like the rest of the AI layer.
 | `SIM_MAX_AI_CALLS_PER_ATTEMPT` | `40` | Per-attempt spend guard |
 | `SIM_MAX_AI_CALLS_PER_IP_DAY` | `300` | Per-address daily spend guard |
 | `SIM_PRIVATE_FEEDBACK` | unset | Restrict written feedback on an analyst profile to that analyst. Scores and rankings stay public either way |
-| `TICKET_ADMIN_PASSWORD` | `admin` | Instructor password |
 
 > **If you deploy this publicly with an API key set, set `SIM_ACCESS_CODE` too.**
 > Otherwise anyone who finds the URL spends your API credit. The startup banner
