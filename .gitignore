@@ -11,6 +11,10 @@ __pycache__/
 .venv/
 venv/
 
+# Machine-generated scenario drafts awaiting review. Promote the good ones by
+# moving them up into scenarios/; they are tracked from there.
+scenarios/drafts/
+
 # OS / editor cruft
 .DS_Store
 Thumbs.db

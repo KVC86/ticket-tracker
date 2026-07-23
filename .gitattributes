@@ -1,0 +1,5 @@
+# These are consumed on the Linux server; keep them LF regardless of the OS
+# they were edited on, or the shebang and systemd units break.
+*.sh text eol=lf
+*.service text eol=lf
+*.timer text eol=lf

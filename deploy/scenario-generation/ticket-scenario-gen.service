@@ -1,0 +1,25 @@
+# Oneshot job: generate a few new scenario drafts. Driven by the .timer.
+# Install into /etc/systemd/system/ alongside the timer.
+[Unit]
+Description=Generate M365 ServiceDesk Simulator scenario drafts
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=project
+WorkingDirectory=/home/project/ticket-tracker
+ExecStart=/home/project/ticket-tracker/deploy/scenario-generation/generate-scenarios.sh
+
+# The generator needs the same provider credentials as the app. Set them here,
+# or point at the file the main service already uses:
+#   EnvironmentFile=/etc/ticket-tracker.env
+Environment=ANTHROPIC_API_KEY=
+Environment=SIM_PROVIDER=anthropic
+# How many drafts to produce per run.
+Environment=SCENARIO_COUNT=3
+
+# It only ever writes files under the app directory.
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
