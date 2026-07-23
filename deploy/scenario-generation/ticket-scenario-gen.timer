@@ -1,0 +1,13 @@
+# Fire scenario generation on the first of each month, at 03:00 server time.
+# Install into /etc/systemd/system/ and enable with:
+#   sudo systemctl enable --now ticket-scenario-gen.timer
+[Unit]
+Description=Monthly M365 ServiceDesk Simulator scenario generation
+
+[Timer]
+OnCalendar=*-*-01 03:00:00
+# If the box was off at 03:00, run once it is back up rather than skipping.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

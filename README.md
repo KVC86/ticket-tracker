@@ -157,6 +157,39 @@ chasing the wrong console costs time rather than breaking the illusion.
 launch with a useful message rather than halfway through someone's attempt.
 Knowledge base articles are Markdown with a small frontmatter block in `kb/`.
 
+### Linting a scenario
+
+Validation proves a file is *well-formed*. The linter proves it is *internally
+consistent* — the checks that do not crash but quietly make a ticket unsolvable
+or misleading: an action id that does not exist, a fix whose flag no effect sets,
+a happy path that does not actually win, a forbidden read-only lookup.
+
+```bash
+python -m sim.linter                      # the live set
+python -m sim.linter scenarios/drafts/*.json   # specific files
+```
+
+An empty report and a zero exit code mean the scenario is sound. The same checks
+run in the test suite over the whole set.
+
+### Generating scenarios
+
+`sim/generate.py` has the model author a new ticket, constrained to the real
+action catalogue and knowledge-base ids, then puts every candidate through
+validation and the linter — repairing faults and retrying before it will keep
+one. It runs once in a while (say monthly) to keep the queue fresh.
+
+```bash
+python -m sim.generate --count 3                    # least-covered areas
+python -m sim.generate --difficulty Advanced --category "Mail flow"
+python -m sim.generate --dry-run                     # print, write nothing
+```
+
+Drafts are written to `scenarios/drafts/`, which the loader does **not** read —
+they are invisible to learners until you review one and move it up into
+`scenarios/`. Generation keeps the queue fresh; a human still decides what goes
+live. It needs an API key, like the rest of the AI layer.
+
 ## Configuration
 
 | Variable | Default | Purpose |
@@ -241,7 +274,8 @@ python -m unittest discover -s tests -v
 ```
 
 Standard library only — no API key and no network needed. They cover scenario
-validation, the tenant action engine, and the deterministic grader.
+validation, the linter's consistency checks, the tenant action engine, and the
+deterministic grader.
 
 ## Files
 
@@ -251,6 +285,8 @@ validation, the tenant action engine, and the deterministic grader.
 | `sim/config.py` | Paths and environment configuration |
 | `sim/db.py` | SQLite schema and queries (attempts, actions, messages, submissions, evaluations) |
 | `sim/scenarios.py` | Scenario loading and validation |
+| `sim/linter.py` | Semantic checks: a scenario is consistent and winnable |
+| `sim/generate.py` | Model-authored scenarios, vetted before they are written |
 | `sim/tenant.py` | The simulated tenant: action catalogue and effect engine |
 | `sim/kb.py` | Knowledge base index, search and Markdown rendering |
 | `sim/grading.py` | Deterministic rubric scorer |
