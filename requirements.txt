@@ -1,12 +1,12 @@
-# Only needed for the AI layer, and only the one matching SIM_PROVIDER.
+# Only needed for the AI layer. Without a key (or without this installed) the
+# simulator still runs end to end: assessment falls back to the deterministic
+# rubric, hints come from the scenario files, and the requester chat is disabled
+# with an explanation. Everything else is Python standard library.
 #
-# Without a key (or without these installed) the simulator still runs end to
-# end: assessment falls back to the built-in deterministic rubric, hints come
-# from the scenario files, and the requester chat is disabled with an
-# explanation. Everything else is Python standard library.
-#
-# Default provider is openai. If you set SIM_PROVIDER=anthropic you only need
-# the anthropic package, and vice versa — installing both is fine and lets you
-# switch with an environment variable.
+# The default provider "openai" also reaches every OpenAI-compatible host —
+# Gemini, Groq, Cerebras, OpenRouter, a local Ollama — via SIM_OPENAI_COMPATIBLE.
 openai>=1.60
-anthropic>=0.69
+
+# Optional — only if you set SIM_PROVIDER=anthropic. Not installed by default;
+# run `pip install anthropic` to enable that provider.
+# anthropic>=0.69

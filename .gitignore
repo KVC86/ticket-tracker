@@ -24,8 +24,9 @@ venv/
 # moving them up into scenarios/; they are tracked from there.
 scenarios/drafts/
 
-# OS / editor cruft
+# OS / editor / tooling cruft
 .DS_Store
 Thumbs.db
 .idea/
 .vscode/
+.claude/

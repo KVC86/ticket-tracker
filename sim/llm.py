@@ -241,7 +241,7 @@ def status() -> dict:
     if not provider.installed():
         return {"ok": False, "reason": "no-sdk",
                 "detail": f"The {provider.package} package is not installed. "
-                          f"Run: pip install -r requirements.txt"}
+                          f"Run: pip install {provider.package}"}
     return {"ok": True, "reason": "ready",
             "detail": f"{config.host_label()} — {config.MODEL} for assessment, "
                       f"{config.CHAT_MODEL} for the requester chat"}
