@@ -11,12 +11,20 @@ time with a useful message rather than halfway through a learner's attempt.
 """
 
 import json
+import re
 from functools import lru_cache
 
 from . import config
 
 DIFFICULTIES = ["Beginner", "Intermediate", "Advanced"]
 PRIORITIES = ["Low", "Medium", "High", "Critical"]
+
+# An id becomes a filename (scenarios/<id>.json) and a URL parameter, so it must
+# be a plain lowercase kebab slug — no slashes, dots or spaces. This is what
+# stops a generated id like "../../app" from steering a write outside the
+# scenarios directory; the generator relies on it, and every hand-authored id
+# already conforms.
+ID_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 REQUIRED_TOP = [
     "id", "title", "category", "priority", "difficulty", "requester",
@@ -42,6 +50,9 @@ def validate(s: dict, source: str = "<memory>") -> dict:
         _require(key in s, f"{where}missing required key '{key}'")
 
     _require(isinstance(s["id"], str) and s["id"], f"{where}'id' must be a non-empty string")
+    _require(ID_PATTERN.match(s["id"]),
+             f"{where}'id' must be a lowercase kebab-case slug "
+             f"(letters, digits and single hyphens), got {s['id']!r}")
     _require(s["priority"] in PRIORITIES, f"{where}priority must be one of {PRIORITIES}")
     _require(s["difficulty"] in DIFFICULTIES, f"{where}difficulty must be one of {DIFFICULTIES}")
 

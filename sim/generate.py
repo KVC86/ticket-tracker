@@ -264,9 +264,18 @@ def _vet(candidate: dict, avoid_ids: set) -> list:
 
 def write_draft(scenario: dict, out_dir: Path = DRAFTS_DIR) -> Path:
     """Write a vetted scenario to the drafts directory. Refuses to overwrite —
-    a collision means the id was not actually unique."""
+    a collision means the id was not actually unique.
+
+    The id is validated as a kebab slug upstream, but this function does not
+    trust that: it confirms the resolved path really lands inside `out_dir`
+    before writing, so a malformed id can never steer a write elsewhere.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / f"{scenario['id']}.json"
+    out_dir = out_dir.resolve()
+    path = (out_dir / f"{scenario['id']}.json").resolve()
+    if path.parent != out_dir:
+        raise ValueError(f"refusing to write scenario id {scenario['id']!r} "
+                         f"outside {out_dir}")
     if path.exists():
         raise FileExistsError(f"{path} already exists")
     path.write_text(json.dumps(scenario, indent=2, ensure_ascii=False) + "\n",

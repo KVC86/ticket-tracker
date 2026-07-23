@@ -171,5 +171,55 @@ class GeneratorVetting(unittest.TestCase):
         self.assertEqual(generate._vet(s, {"some-other-id"}), [])
 
 
+class ScenarioIdIsASafeSlug(unittest.TestCase):
+    """An id is used as a filename and a URL parameter, so validation must
+    reject anything that could traverse the filesystem or need escaping."""
+
+    def _scenario_with_id(self, new_id):
+        s = broken("mfa-new-phone")
+        s["id"] = new_id
+        return s
+
+    def test_validate_rejects_path_traversal(self):
+        for bad in ["../../app", "a/b", "..", "/etc/passwd", "MixedCase",
+                    "has space", "trailing-", "dots.here"]:
+            with self.subTest(bad=bad):
+                with self.assertRaises(scenarios.ScenarioError):
+                    scenarios.validate(self._scenario_with_id(bad))
+
+    def test_validate_accepts_a_clean_slug(self):
+        # Returns without raising.
+        scenarios.validate(self._scenario_with_id("new-clean-id-7"))
+
+    def test_linter_flags_a_bad_id_as_a_schema_error(self):
+        problems = linter.check(self._scenario_with_id("../escape"))
+        self.assertEqual(len(problems), 1)
+        self.assertTrue(problems[0].startswith("schema:"))
+
+
+class WriteDraftStaysInsideDrafts(unittest.TestCase):
+    """Belt-and-suspenders: even handed a bad id directly, write_draft must not
+    write outside its directory."""
+
+    def test_traversal_id_is_refused(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "drafts"
+            with self.assertRaises(ValueError):
+                generate.write_draft({"id": "../escaped"}, out_dir=out)
+            # Nothing was written anywhere near the parent.
+            self.assertFalse((Path(tmp) / "escaped.json").exists())
+
+    def test_clean_id_writes_and_refuses_overwrite(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "drafts"
+            path = generate.write_draft({"id": "good-id"}, out_dir=out)
+            self.assertTrue(path.exists())
+            self.assertEqual(path.parent, out.resolve())
+            with self.assertRaises(FileExistsError):
+                generate.write_draft({"id": "good-id"}, out_dir=out)
+
+
 if __name__ == "__main__":
     unittest.main()
