@@ -33,16 +33,24 @@ def parse_cookies(header: str) -> dict:
     return cookies
 
 
-def session_cookie(token: str) -> str:
+def _flags(secure: bool) -> str:
+    # `Secure` is set only when the request arrived over HTTPS, so the cookie is
+    # never exposed on a plaintext hop behind TLS — but LAN mode (plain HTTP,
+    # trusted network) still works, where an unconditional Secure would silently
+    # break login.
+    return "HttpOnly; Secure; " if secure else "HttpOnly; "
+
+
+def session_cookie(token: str, secure: bool = False) -> str:
     # Persist for the session lifetime rather than until the browser closes,
     # so a learner enters the access code once per device instead of per visit.
     age = config.SESSION_DAYS * 24 * 60 * 60
-    return (f"{config.COOKIE_NAME}={token}; HttpOnly; Path=/; "
+    return (f"{config.COOKIE_NAME}={token}; {_flags(secure)}Path=/; "
             f"SameSite=Lax; Max-Age={age}")
 
 
-def clear_cookie() -> str:
-    return f"{config.COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0"
+def clear_cookie(secure: bool = False) -> str:
+    return f"{config.COOKIE_NAME}=; {_flags(secure)}Path=/; SameSite=Lax; Max-Age=0"
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -67,10 +75,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 or self.headers.get("X-Requested-With") == "fetch")
 
     def client_ip(self) -> str:
-        forwarded = self.headers.get("X-Forwarded-For")
-        if forwarded:
-            return forwarded.split(",")[0].strip()
-        return self.client_address[0]
+        # Trust X-Real-IP, which nginx sets to the true peer ($remote_addr) and
+        # overwrites on every request. X-Forwarded-For is deliberately NOT used:
+        # a client can prepend a spoofed value to rotate the identity the AI
+        # spend guard keys on, defeating the per-IP cap. Direct/LAN runs have no
+        # X-Real-IP and fall back to the real socket peer.
+        real = self.headers.get("X-Real-IP")
+        return real.strip() if real else self.client_address[0]
+
+    def is_https(self) -> bool:
+        # nginx forwards the original scheme; absent (direct/LAN) means plain HTTP.
+        return self.headers.get("X-Forwarded-Proto") == "https"
+
+    def end_headers(self):
+        # Baseline hardening headers on every response. HSTS and a full CSP are
+        # set at nginx, which sees the real TLS scheme and owns the edge.
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "same-origin")
+        super().end_headers()
 
     def send_html(self, body: str, code: int = 200, cookie: str = None):
         data = body.encode("utf-8")
@@ -140,6 +163,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         db.save_tenant_state(attempt["id"], state,
                              revealed if revealed is not None
                              else json.loads(attempt["revealed"] or "[]"))
+
+    # -- HEAD --------------------------------------------------------------
+    def do_HEAD(self):
+        # Answer HEAD (uptime monitors, link checkers) with headers and no body,
+        # rather than the stdlib's 501. Kept lightweight: it does not run routes.
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.end_headers()
 
     # -- GET ---------------------------------------------------------------
     def do_GET(self):
@@ -263,12 +294,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send_html(render.render_start(ctx, "That access code is not valid."))
             token = secrets.token_urlsafe(32)
             db.create_session(token, name)
-            return self.redirect("/", cookie=session_cookie(token))
+            return self.redirect("/", cookie=session_cookie(token, secure=self.is_https()))
 
         if path == "/signout":
             token = parse_cookies(self.headers.get("Cookie")).get(config.COOKIE_NAME)
             db.delete_session(token)
-            return self.redirect("/", cookie=clear_cookie())
+            return self.redirect("/", cookie=clear_cookie(secure=self.is_https()))
 
         if not learner:
             return self.redirect("/")
